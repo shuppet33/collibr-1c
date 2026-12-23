@@ -1,0 +1,40 @@
+body {
+  font: 15px Arial;
+  margin: 14px;
+}
+button,
+input {
+  font: inherit;
+  padding: 5px;
+}
+input {
+  width: 210px;
+}
+div {
+  height: 178px;
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td,
+th {
+  border: 1px solid #999;
+  text-align: left;
+  padding: 4px;
+}
+.selected {
+  background: #d4e7ff;
+}
+#status {
+  width: 88px;
+}
+td:first-child,
+th:first-child {
+  width: 42px;
+}
+td input {
+  width: 95%;
+  padding: 2px;
+}

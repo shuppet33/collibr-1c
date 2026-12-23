@@ -1,0 +1,189 @@
+import { app, BrowserWindow, screen } from 'electron'
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+import path from 'node:path'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { createWindow, createUi } from '../electron/windows.js'
+import { createSession } from '../electron/session.js'
+import { createMonitor } from '../electron/monitor.js'
+import { openStorage } from '../electron/storage.js'
+import { click, pointAt } from '../electron/windows/input.js'
+import { inspectWindow, sendInput, cursor, setCursor, foreground } from '../electron/windows/native.js'
+import { checkWindow } from '../electron/windows/geometry.js'
+import { pointNames } from '../shared/scenario.js'
+
+app.setPath('userData', path.resolve('.smoke-workflow'))
+async function until(predicate, view) {
+  for (let tick = 0; tick < 1400; tick++) {
+    if (predicate()) return
+    if (view.state === 'error') throw new Error(view.message)
+    await sleep(40)
+  }
+  throw new Error('Timeout ' + view.message + ' ' + view.log.slice(0, 4))
+}
+function event(type, flags, key = 0) {
+  const input = Buffer.alloc(40)
+  input.writeUInt32LE(type)
+  input.writeUInt16LE(key, 8)
+  let offset = 20
+  if (type === 1) offset = 12
+  input.writeUInt32LE(flags, offset)
+  return input
+}
+async function run() {
+  const initial = cursor()
+  const folder = await mkdtemp(path.join(tmpdir(), 'collibr-flow-'))
+  const storage = await openStorage(folder)
+  const panel = createWindow({ width: 500, height: 350 })
+  const ui = createUi(panel, await createMonitor(() => session.dispatch('confirmExit')))
+  const session = createSession(storage, ui)
+  const { view, dispatch } = session
+  const command = async (name, value) => {
+    const response = await dispatch(name, value)
+    if (response?.error) throw new Error(response.error)
+  }
+  try {
+    await command('openTest')
+    const target = view.target
+    const form = BrowserWindow.getAllWindows().find(
+      (win) => win.getNativeWindowHandle().readUInt32LE() === target.id,
+    )
+    const guard = () => checkWindow(target, inspectWindow())
+    await sleep(400)
+    async function position(id, win = form) {
+      const [x, y] = await win.webContents.executeJavaScript(`(()=>{
+ const r=document.getElementById('${id}').getBoundingClientRect()
+ return [r.left+r.width/2,r.top+r.height/2]
+ })()`)
+      const origin = win.getContentBounds()
+      return screen.dipToScreenPoint({ x: origin.x + Math.round(x), y: origin.y + Math.round(y) })
+    }
+    await command('createProfile', 'Test')
+    assert.equal(view.data.settings.delay, 1200)
+    await command('settings', { ...view.data.settings, delay: 500 })
+    console.log('Test', target.width, target.height, target.dpi, 'conflicts', view.conflicts)
+    for (const id of Object.keys(pointNames)) {
+      await command('record', id)
+      await sleep(140)
+      const point = await position(id)
+      pointAt(point, target.id, guard)
+      guard()
+      try {
+        sendInput(1, event(0, 2), 40)
+        await sleep(60)
+      } finally {
+        sendInput(1, event(0, 4), 40)
+      }
+      await until(() => !view.busy, view)
+      assert.ok(
+        view.data.profiles[0].points.some((row) => row.id === id),
+        id,
+      )
+    }
+    console.log('Recorded', view.data.profiles[0].points.length)
+    form.focus()
+    await sleep(200)
+    click(await position('reset'), target.id, guard)
+    await sleep(350)
+    console.log('Reset', form.getTitle(), inspectWindow(target.id).title)
+    const products = [
+      'Лук красный',
+      'Свёкла',
+      'Лук красный',
+      'Укроп',
+      'Курага',
+      'Картофель',
+      'Банан',
+      'Груша',
+    ]
+    await command('catalog', {
+      key: 'clients',
+      list: [{ id: 'test', name: 'Тест ШЕР', aliases: ['ШЕР'] }],
+    })
+    await command('catalog', {
+      key: 'products',
+      list: [...new Set(products)].map((name, index) => ({ name, id: String(index), aliases: [] })),
+    })
+    await command('parse', 'Клиент ШЕР\n' + products.join('\n'))
+    const options = { real: false, repeat: false, preview: true }
+    await command('start', options)
+    assert.ok(view.preview.length > 20)
+    await command('start', { ...options, preview: false })
+    await until(() => view.current.startsWith('1/'), view)
+    guard()
+    const f9 = 120
+    sendInput(2, Buffer.concat([event(1, 0, f9), event(1, 2, f9)]), 40)
+    await until(() => !view.busy, view)
+    assert.equal(view.state, 'cancelled')
+    assert.ok(view.order.duplicate)
+    assert.equal(view.data.history[0].last, '')
+    console.log('PASS F9 before first click')
+    await command('start', { ...options, preview: false, repeat: true })
+    await until(() => view.state === 'waitingForDocument', view)
+    click(await position('original'), target.id, guard)
+    await sleep(250)
+    function resume() {
+      guard()
+      const f8 = 119
+      sendInput(2, Buffer.concat([event(1, 0, f8), event(1, 2, f8)]), 40)
+    }
+    resume()
+    await until(() => view.state === 'waitingForConfirmation', view)
+    console.log('Copy', form.getTitle())
+    await sleep(550)
+    resume()
+    await sleep(200)
+    await until(() => view.current.includes('Добавить строку'), view)
+    assert.equal(
+      await form.webContents.executeJavaScript("document.querySelectorAll('tbody tr').length"),
+      0,
+    )
+    console.log('PASS Ctrl+A, Delete cleared old rows')
+    await until(() => view.current.includes('Номенклатура'), view)
+    const blankRows = await form.webContents.executeJavaScript(
+      "[...document.querySelectorAll('tbody input')].map(input=>input.value)",
+    )
+    assert.deepEqual(blankRows, Array(8).fill(''))
+    console.log('PASS 8 empty rows before input')
+    await until(() => view.state === 'waitingForConfirmation' && view.message.includes('Сверьте'), view)
+    const result = await form.webContents.executeJavaScript(`({
+ client:document.querySelector('#client').value,
+ comment:document.querySelector('#comment').value,
+ products:[...document.querySelectorAll('tbody input')].map(input=>input.value)
+ })`)
+    assert.deepEqual(result, { client: 'Тест ШЕР', comment: '', products })
+    assert.match(form.getTitle(), /Заполнено/)
+    form.webContents.on('before-input-event', (_, input) => {
+      if (input.control && input.type === 'keyDown') console.log('Test keystroke', input.code)
+    })
+    resume()
+    await until(() => view.gate === 'exit', view)
+    assert.match(form.getTitle(), /Сохранено/)
+    resume()
+    await sleep(800)
+    assert.equal(view.gate, 'exit')
+    assert.match(form.getTitle(), /Сохранено/)
+    console.log('PASS Ctrl+S and F8 cannot exit')
+    const monitor = BrowserWindow.getAllWindows().find((win) => win !== panel && win !== form)
+    const button = await position('exit', monitor)
+    click(button, monitor.getNativeWindowHandle().readUInt32LE(), guard)
+    await sleep(450)
+    assert.notEqual(view.gate, 'exit', view.log.slice(0, 3).join(' '))
+    await until(() => !view.busy, view)
+    assert.equal(view.state, 'completed', view.message)
+    assert.match(form.getTitle(), /Закрыто/)
+    console.log('PASS', result, form.getTitle())
+    if (foreground() === target.id) setCursor(initial.x, initial.y)
+  } finally {
+    session.dispose()
+  }
+}
+app
+  .whenReady()
+  .then(run)
+  .then(() => app.exit(0))
+  .catch((error) => {
+    console.error(error)
+    app.exit(1)
+  })

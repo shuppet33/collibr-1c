@@ -1,0 +1,28 @@
+import { isDeepStrictEqual } from 'node:util'
+import { defaultScenario } from '../shared/scenario.js'
+
+const oldLoop = [
+  { type: 'click', point: 'add' },
+  { type: 'click', point: 'item' },
+  { type: 'typeText', value: '{productName}' },
+  { type: 'click', point: 'choose' },
+]
+
+export function migrate(key, data) {
+  if (key === 'settings' && Number.isInteger(data?.delay) && data.delay >= 80 && data.delay < 500)
+    return { ...data, delay: 1200 }
+  if (key !== 'scenarios' || !Array.isArray(data)) return data
+  const table = data.findIndex((step) => step?.point === 'table')
+  if (table >= 0 && data[table + 1]?.point === 'select' && data[table + 2]?.point === 'remove') {
+    let end = table + 3
+    if (data[end]?.point === 'confirm') end++
+    const first = defaultScenario.findIndex((step) => step.point === 'firstRow')
+    data = [...data.slice(0, table), ...defaultScenario.slice(first, first + 3), ...data.slice(end)]
+  }
+  const loop = data.findIndex((step) => step?.type === 'repeat')
+  if (loop < 0 || !isDeepStrictEqual(data[loop].steps, oldLoop)) return data
+  if (data.at(-1)?.point !== 'save' || data.at(-2)?.gate !== 'save' || loop !== data.length - 3)
+    return data
+  const start = defaultScenario.findIndex((step) => step.type === 'repeat')
+  return [...data.slice(0, loop), ...defaultScenario.slice(start)]
+}
