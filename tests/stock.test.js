@@ -35,7 +35,7 @@ test('A substitute requested separately stays on its own line regardless of orde
   const plan = buildPlan(defaultScenario, 'ШЕР', names())
   assert.equal(plan.filter((step) => step.point === 'add').length, 5)
   assert.equal(plan.filter((step) => step.value === 'Down').length, 4)
-  assert.equal(plan.filter((step) => step.value === 'Enter').length, 3)
+  assert.equal(plan.filter((step) => step.productIndex && step.value === 'Enter').length, 3)
   for (const position of [1, 4]) {
     const actions = plan.filter((step) => step.productIndex === position)
     assert.deepEqual(

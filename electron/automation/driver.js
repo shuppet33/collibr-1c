@@ -2,6 +2,7 @@ import { activate, belongsToTarget, cursor, inspectWindow, foreground } from '..
 import { checkSize, checkWindow, screenPoint } from '../windows/geometry.js'
 import { click, pointAt, press } from '../windows/input.js'
 import { paste } from '../windows/paste.js'
+import { statusListWindow } from '../windows/status-list.js'
 import { describe } from '../../shared/scenario.js'
 
 export function prepare(plan, profile, target) {
@@ -14,6 +15,8 @@ export function prepare(plan, profile, target) {
     if (!step.point) return step
     const location = points.get(step.point)
     if (!location) throw new Error('Нужна калибровка — ' + describe(step))
+    if (location.popup && step.point !== 'sold')
+      throw new Error('Запишите точку заново — ' + describe(step))
     let preview = location.caption
     if (!location.modal) {
       const pos = screenPoint(location, actual)
@@ -26,7 +29,7 @@ export function focusTarget(target) {
   checkWindow(target, inspectWindow(target.id))
   if (foreground() !== target.id) activate(target.id)
 }
-export function createDriver(target, settings, blankLastRow = false) {
+export function createDriver(target, settings, statusPoint, blankLastRow = false, avoidMonitor) {
   let readyTitle = '• Заполнено'
   if (blankLastRow) readyTitle = '• Последняя строка пуста'
   let location
@@ -34,7 +37,24 @@ export function createDriver(target, settings, blankLastRow = false) {
   let confirmedId
   let savingWindow
   let reviewedWindow
+  function matchesWindow(point, actual) {
+    if (point?.modal) return actual.id !== target.id && actual.title === point.caption
+    return actual.id === target.id
+  }
+  function statusParent() {
+    const parent = inspectWindow(confirmedId)
+    if (
+      !confirmedId ||
+      !belongsToTarget(target, parent) ||
+      !matchesWindow(statusPoint, parent) ||
+      (confirmedTitle && parent.title !== confirmedTitle)
+    )
+      throw new Error('Окно подтверждённой копии изменилось. Выбор статуса отменён.')
+    checkSize(statusPoint.window, parent)
+    return parent
+  }
   function context() {
+    if (location?.popup) return statusListWindow(statusParent(), location)
     const actual = inspectWindow()
     if (!belongsToTarget(target, actual)) return null
     if (savingWindow) {
@@ -44,9 +64,9 @@ export function createDriver(target, settings, blankLastRow = false) {
         throw new Error('После проверки окно изменилось. Выход отменён.')
       return actual
     }
-    if (location?.modal) {
-      if (actual.id === target.id || actual.title !== location.caption) return null
-    } else if (actual.id !== target.id) return null
+    if (!matchesWindow(location, actual)) return null
+    if (location === statusPoint && confirmedId !== actual.id)
+      throw new Error('Окно копии изменилось. Установка статуса отменена.')
     if (location) checkSize(location.window, actual)
     if (confirmedId === actual.id && confirmedTitle && actual.title !== confirmedTitle) {
       throw new Error('Заголовок подтверждённой копии изменился. Проверьте документ вручную.')
@@ -56,16 +76,16 @@ export function createDriver(target, settings, blankLastRow = false) {
   function confirm(gate) {
     const actual = inspectWindow()
     if (!belongsToTarget(target, actual)) throw new Error('Сначала активируйте выбранное окно')
-    if (gate === 'document' && actual.id !== target.id)
-      throw new Error('Выберите оригинал в основном окне')
     if (gate === 'copy') {
+      if (target.test && !actual.title.endsWith('• Копия'))
+        throw new Error('Тестовая форма не подтверждает копию')
+      if (!matchesWindow(statusPoint, actual))
+        throw new Error('Откройте копию в окне, где записана точка статуса')
+      checkSize(statusPoint.window, actual)
+      location = statusPoint
       confirmedId = actual.id
       if (!target.test) confirmedTitle = actual.title
     }
-    if (target.test && gate === 'document' && !actual.title.endsWith('• Оригинал выбран'))
-      throw new Error('Выберите оригинал в тестовом окне')
-    if (target.test && gate === 'copy' && !actual.title.endsWith('• Копия'))
-      throw new Error('Тестовая форма не подтверждает копию')
     if (target.test && gate === 'save' && !actual.title.endsWith(readyTitle))
       throw new Error('Таблица не готова. Проверьте форму')
   }
@@ -81,6 +101,13 @@ export function createDriver(target, settings, blankLastRow = false) {
   async function ready(step, { pause, checkpoint, wait }) {
     if (step.location) location = step.location
     if (step.gate === 'copy' || step.type === 'waitForWindow') return
+    if (location?.popup) {
+      const parent = statusParent()
+      avoidMonitor?.({
+        x: parent.x + location.popup.dx + location.x,
+        y: parent.y + location.popup.dy + location.y,
+      })
+    }
     if (location?.modal && !context()) await wait(200)
     while (!context()) {
       pause('Окно или контекст изменились. Верните фокус и продолжите вручную.')
@@ -130,6 +157,7 @@ export function createDriver(target, settings, blankLastRow = false) {
     }
     const window = guard()
     const position = screenPoint(location, window)
+    avoidMonitor?.(position)
     const stable = () => {
       const now = guard()
       if (now.id !== window.id || now.x !== window.x || now.y !== window.y)
@@ -144,6 +172,7 @@ export function createDriver(target, settings, blankLastRow = false) {
       throw new Error('Курсор перемещён вручную. Клик отменён.')
     }
     click(position, window.id, stable, step.type === 'rightClick')
+    if (step.point === 'sold') location = statusPoint
     if (step.type === 'doubleClick') {
       await wait(80)
       click(position, window.id, stable)

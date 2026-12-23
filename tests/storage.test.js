@@ -1,9 +1,36 @@
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { openStorage } from '../electron/storage.js'
+import { defaultScenario } from '../shared/scenario.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+
+test('Existing scenarios switch to manual copy once, preserving waits and a backup', async (t) => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'collibr-test-'))
+  t.after(() => rm(folder, { recursive: true, force: true }))
+  const gate = defaultScenario.findIndex((step) => step.gate === 'copy')
+  const expected = defaultScenario.toSpliced(gate + 1, 0, { type: 'wait', value: 500 })
+  const old = expected.toSpliced(
+    gate - 1,
+    2,
+    { type: 'pause', value: 'Выберите оригинал вручную и продолжите', gate: 'document' },
+    { type: 'click', point: 'copy' },
+    {
+      type: 'pause',
+      gate: 'copy',
+      value:
+        'Проверьте, что открыта новая копия. Разрешить статус «Реализовано» и удаление старых строк в копии?',
+    },
+  )
+  const packet = { version: 1, data: old }
+  await writeFile(path.join(folder, 'scenarios.json'), JSON.stringify(packet))
+  assert.deepEqual((await openStorage(folder)).data.scenarios, expected)
+  assert.deepEqual((await openStorage(folder)).data.scenarios, expected)
+  const backups = (await readdir(folder)).filter((name) => name.endsWith('.bak'))
+  assert.equal(backups.length, 1)
+  assert.deepEqual(JSON.parse(await readFile(path.join(folder, backups[0]), 'utf8')), packet)
+})
 
 test('Local files survive a restart and corrupt ones are preserved', async (t) => {
   const folder = await mkdtemp(path.join(tmpdir(), 'collibr-test-'))

@@ -18,7 +18,15 @@ for (const count of [1, 8, 12]) {
     }
     expected.push('save', 'Ctrl+S', 'exit', 'Escape')
     assert.deepEqual(actions, expected)
-    assert.equal(pointsFor(defaultScenario).length, 8)
+    assert.deepEqual(pointsFor(defaultScenario), [
+      'client',
+      'status',
+      'sold',
+      'comment',
+      'goods',
+      'firstRow',
+      'add',
+    ])
     assert.deepEqual(
       plan.slice(start - 4, start).map((step) => step.point || step.value),
       ['goods', 'firstRow', 'Ctrl+A', 'Delete'],

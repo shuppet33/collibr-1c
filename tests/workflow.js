@@ -63,7 +63,13 @@ async function run() {
     assert.equal(view.data.settings.delay, 1200)
     await command('settings', { ...view.data.settings, delay: 500 })
     console.log('Test', target.width, target.height, target.dpi, 'conflicts', view.conflicts)
+    function resume() {
+      guard()
+      const f8 = 119
+      sendInput(2, Buffer.concat([event(1, 0, f8), event(1, 2, f8)]), 40)
+    }
     for (const id of Object.keys(pointNames)) {
+      if (id === 'sold') continue
       await command('record', id)
       form.focus()
       await until(() => foreground() === target.id, view)
@@ -77,6 +83,12 @@ async function run() {
       } finally {
         sendInput(1, event(0, 4), 40)
       }
+      if (id === 'status') {
+        await until(() => view.recording === 'sold', view)
+        assert.equal(foreground(), target.id)
+        pointAt(await position('sold'), target.id, guard)
+        resume()
+      }
       await until(() => !view.busy, view)
       assert.ok(
         view.data.profiles[0].points.some((row) => row.id === id),
@@ -84,6 +96,18 @@ async function run() {
       )
     }
     console.log('Recorded', view.data.profiles[0].points.length)
+    assert.equal(view.data.profiles[0].points.length, 7)
+    const savedPoints = structuredClone(view.data.profiles[0].points)
+    await command('record', 'sold')
+    await command('stop')
+    assert.deepEqual(view.data.profiles[0].points, savedPoints)
+    await command('probe', 'sold')
+    await until(() => foreground() === target.id, view)
+    pointAt(await position('status'), target.id, guard)
+    resume()
+    await until(() => !view.busy, view)
+    assert.deepEqual(cursor(), await position('sold'))
+    console.log('PASS status pair without switching windows, cancellation and hover probe')
     form.focus()
     await sleep(200)
     click(await position('reset'), target.id, guard)
@@ -143,17 +167,23 @@ async function run() {
     console.log('PASS F9 before first click')
     await command('start', { ...options, preview: false, repeat: true })
     await until(() => view.state === 'waitingForDocument', view)
+    assert.equal(view.gate, 'copy')
+    assert.match(form.getTitle(), /• Поиск выполнен$/)
+    assert.equal(
+      await form.webContents.executeJavaScript("document.querySelector('#client').value"),
+      'Тест ШЕР',
+    )
     click(await position('original'), target.id, guard)
-    await sleep(250)
-    function resume() {
-      guard()
-      const f8 = 119
-      sendInput(2, Buffer.concat([event(1, 0, f8), event(1, 2, f8)]), 40)
-    }
+    await until(() => form.getTitle().endsWith('• Оригинал выбран'), view)
     resume()
-    await until(() => view.state === 'waitingForConfirmation', view)
-    console.log('Copy', form.getTitle())
-    await sleep(550)
+    await until(() => view.log.some((line) => line.includes('не подтверждает копию')), view)
+    assert.equal(view.gate, 'copy')
+    assert.match(form.getTitle(), /• Оригинал выбран$/)
+    click(await position('copy'), target.id, guard)
+    await until(() => form.getTitle().endsWith('• Копия'), view)
+    assert.match((await dispatch('resume')).error, /открытую копию/)
+    assert.equal(view.gate, 'copy')
+    console.log('PASS Enter, manual selection, rejected early F8, manual copy')
     resume()
     await sleep(200)
     await until(() => view.current.includes('Добавить строку'), view)

@@ -29,7 +29,16 @@ const open = kernel.func('uintptr_t OpenProcess(uint32, int, uint32)')
 const close = kernel.func('int CloseHandle(uintptr_t)')
 const query = kernel.func('int QueryFullProcessImageNameW(uintptr_t, uint32, void *, void *)')
 const next = user.func('uintptr_t GetWindow(uintptr_t, uint32)')
+const className = user.func('int GetClassNameW(uintptr_t, void *, int)')
 const top = user.func('uintptr_t GetTopWindow(uintptr_t)')
+
+export function popupClass(parent, popup) {
+  if (!popup || popup.pid !== parent.pid || popup.exe !== parent.exe) return ''
+  if (next(popup.id, 4) !== parent.id) return '' // GW_OWNER
+  const buffer = Buffer.alloc(512)
+  const size = className(popup.id, buffer, buffer.length / 2)
+  return buffer.toString('utf16le', 0, size * 2)
+}
 
 function executable(pid) {
   const handle = open(0x1000, 0, pid)

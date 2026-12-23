@@ -52,7 +52,7 @@ export function createExecutor(report) {
       if (step.type === 'pause' || step.type === 'verify') {
         gate = step.gate || step.type
         let next = 'waitingForConfirmation'
-        if (gate === 'document') next = 'waitingForDocument'
+        if (gate === 'copy') next = 'waitingForDocument'
         update(next, step.value)
         await checkpoint()
       } else if (step.type === 'wait') await wait(step.value)

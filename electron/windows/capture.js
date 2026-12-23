@@ -17,7 +17,10 @@ export function captureClick(target, accept, fail) {
       const modal = window.id !== target.id
       if (modal && !window.title) return
       clearInterval(timer)
-      accept({ ...relativePoint(position, window), modal, caption: (modal && window.title) || '' })
+      accept(
+        { ...relativePoint(position, window), modal, caption: (modal && window.title) || '' },
+        window,
+      )
     } catch (error) {
       clearInterval(timer)
       fail(error)

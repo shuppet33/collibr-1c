@@ -33,13 +33,12 @@ function action(id, expected, next, update) {
     transition(next)
   }
 }
-action('original', 'Поиск', 'Оригинал выбран', () => {
-  if (!field('client').value.trim()) {
-    display('Введите клиента')
-    return false
-  }
-  render(original)
+field('client').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || state !== 'Поиск') return
+  if (!event.target.value.trim()) return display('Введите клиента')
+  transition('Поиск выполнен')
 })
+action('original', 'Поиск выполнен', 'Оригинал выбран', () => render(original))
 action('copy', 'Оригинал выбран', 'Копия', () => render(original))
 action('status', 'Копия', 'Выбор статуса')
 action('sold', 'Выбор статуса', 'Реализовано', () => {

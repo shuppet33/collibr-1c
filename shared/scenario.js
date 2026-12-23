@@ -1,6 +1,5 @@
 export const pointNames = {
   client: 'Поиск клиента',
-  copy: 'Копировать документ',
   status: 'Поле статуса',
   sold: 'Реализовано',
   comment: 'Комментарий',
@@ -15,13 +14,12 @@ export const defaultScenario = [
   click('client'),
   { type: 'clearField' },
   { type: 'typeText', value: '{clientName}' },
-  { type: 'pause', value: 'Выберите оригинал вручную и продолжите', gate: 'document' },
-  click('copy'),
+  { type: 'hotkey', value: 'Enter' },
   {
     type: 'pause',
     gate: 'copy',
     value:
-      'Проверьте, что открыта новая копия. Разрешить статус «Реализовано» и удаление старых строк в копии?',
+      'Выберите строку и создайте копию вручную. Проверьте клиента. Продолжайте только в открытой копии — её строки будут заменены.',
   },
   click('status'),
   click('sold'),

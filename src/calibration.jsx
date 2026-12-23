@@ -4,6 +4,7 @@ import { stateAtom, command } from './store'
 import { pointNames, pointsFor } from '../shared/scenario'
 
 function Point({ id, point }) {
+  const pair = id === 'status' || id === 'sold'
   return (
     <tr>
       <td>{pointNames[id] || id}</td>
@@ -19,7 +20,9 @@ function Point({ id, point }) {
         {point?.context} {point?.caption}
       </td>
       <td>
-        <button onClick={() => command('record', id)}>Записать</button>
+        <button onClick={() => command('record', id)}>
+          {(pair && 'Записать обе точки') || 'Записать'}
+        </button>
         <button disabled={!point} onClick={() => command('probe', id)}>
           Навести
         </button>
@@ -86,13 +89,26 @@ export function Calibration() {
       {profile && (
         <>
           <p>
-            3. Записывайте по одному клику. Каждый шаг сохраняется сразу. F9 отменяет ожидание клика.
-            «Навести» перемещает курсор без нажатия.
+            3. Записывайте точки одним кликом. F9 отменяет запись. «Навести» перемещает курсор без клика.
+          </p>
+          <p>
+            <b>«Поле статуса» и «Реализовано» записываются вместе.</b> Нажмите «Записать обе точки»,
+            щёлкните по стрелке статуса, наведите на «Реализовано» без клика и нажмите{' '}
+            <b>{data.settings.shortcuts.resume}</b> прямо в открытом списке. Для проверки нажмите
+            «Навести» у «Реализовано», сами откройте список и нажмите {data.settings.shortcuts.resume}.
           </p>
           {next && (
             <button disabled={!target} onClick={() => command('record', next)}>
-              Следующий шаг — {pointNames[next] || next}
+              Следующий шаг —{' '}
+              {(['status', 'sold'].includes(next) && 'Статус и «Реализовано»') ||
+                pointNames[next] ||
+                next}
             </button>
+          )}
+          {next === 'status' && !target?.test && (
+            <p>
+              Выберите строку и создайте копию вручную. Записывайте статус и остальные точки в копии.
+            </p>
           )}
           {next === 'firstRow' && (
             <p>
@@ -100,7 +116,9 @@ export function Calibration() {
               началу.
             </p>
           )}
-          {!next && <b>Все точки записаны. Сбросьте тестовую форму перед запуском.</b>}
+          {!next && (
+            <b>Все точки записаны. {target?.test && 'Сбросьте тестовую форму перед запуском.'}</b>
+          )}
           <table>
             <thead>
               <tr>

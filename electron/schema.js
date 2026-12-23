@@ -44,6 +44,7 @@ const point = z.object({
   x: coordinate.nonnegative(),
   y: coordinate.nonnegative(),
   modal: z.boolean(),
+  popup: z.object({ dx: coordinate, dy: coordinate, className: label }).optional(),
   caption: z.string().max(1024),
   context: label,
 })

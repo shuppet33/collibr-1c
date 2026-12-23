@@ -6,7 +6,7 @@ import { resolveNames } from '../orders.js'
 import { describe } from '../../shared/scenario.js'
 import { emptyRow } from '../../shared/product-lines.js'
 
-export function createRunner(session) {
+export function createRunner(session, avoidMonitor) {
   const { view, data, save, update } = session
   let job
   let driver
@@ -15,6 +15,8 @@ export function createRunner(session) {
   function resume(fromPanel) {
     if (!job || job.cancelled || job.state === 'running' || Date.now() - lastResume < 450) return
     if (job.gate === 'exit') throw new Error('Для выхода нажмите кнопку «Документ проверен — выйти»')
+    if (fromPanel && job.gate === 'copy')
+      throw new Error('Перейдите в открытую копию и нажмите ' + data.settings.shortcuts.resume)
     if (fromPanel) focusTarget(target)
     driver.confirm(job.gate)
     lastResume = Date.now()
@@ -75,6 +77,8 @@ export function createRunner(session) {
       view.preview = plan.map((step) => [describe(step), step.preview].filter(Boolean).join(' → '))
       return update('idle', 'Пробный план готов. Ввод отключён.')
     }
+    if (view.conflicts.includes(data.settings.shortcuts.resume))
+      throw new Error('Клавиша продолжения занята. Измените её в настройках перед запуском.')
     if (view.order.duplicate && !repeat) throw new Error('Заявка уже встречалась. Подтвердите повтор.')
     if (mode === 'test' && !target.test) throw new Error('Разрешена только тестовая форма')
     if (target.test && !inspectWindow(target.id)?.title.endsWith('• Поиск')) {
@@ -88,7 +92,8 @@ export function createRunner(session) {
     view.last = ''
     view.current = ''
     job = createExecutor(report)
-    driver = createDriver(target, data.settings, products.at(-1) === emptyRow)
+    const statusPoint = plan.find((step) => step.point === 'status').location
+    driver = createDriver(target, data.settings, statusPoint, products.at(-1) === emptyRow, avoidMonitor)
     update('running', 'Переключение на целевое окно')
     void execute(plan, {
       client,

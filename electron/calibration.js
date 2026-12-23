@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { captureClick } from './windows/capture.js'
-import { inspectWindow, windows, activate } from './windows/native.js'
-import { checkWindow, screenPoint } from './windows/geometry.js'
+import { belongsToTarget, inspectWindow, windows, activate } from './windows/native.js'
+import { checkSize, checkWindow, screenPoint } from './windows/geometry.js'
+import { captureStatusItem, statusListWindow } from './windows/status-list.js'
 import { pointAt } from './windows/input.js'
 import { focusTarget } from './automation/driver.js'
 import { pointNames } from '../shared/scenario.js'
@@ -9,6 +11,7 @@ import { pointNames } from '../shared/scenario.js'
 export function createCalibration(session, ui) {
   const { data, view, save, update } = session
   let stop
+  let onShortcut
   function list() {
     view.windows = windows().filter((win) => /\\1cv8(?:c|s)?\.exe$/i.test(win.exe))
     const test = inspectWindow(ui.testHandle())
@@ -50,17 +53,42 @@ export function createCalibration(session, ui) {
       data.profiles.filter((entry) => entry.id !== id),
     )
   }
-  function finish(state, message) {
+  function finish(state, message, showPanel = true) {
     stop?.()
     stop = null
+    onShortcut = null
     view.busy = false
     view.recording = ''
-    ui.show()
+    if (showPanel) ui.show()
     update(state, message)
+  }
+  function shortcut() {
+    const key = data.settings.shortcuts.resume
+    if (view.conflicts.includes(key))
+      throw new Error('Измените занятую клавишу продолжения в настройках.')
+    return key
+  }
+  function makePoint(id, location) {
+    let context = 'Документ'
+    if (id === 'client') context = 'Основное'
+    if (location.modal) context = 'Дополнительное'
+    if (location.popup) context = 'Список статусов'
+    return { ...location, id, name: pointNames[id] || id, type: 'click', context }
+  }
+  async function savePoints(profile, additions) {
+    const kept = profile.points.filter((item) => !additions.some((point) => point.id === item.id))
+    const profiles = data.profiles.map((item) => {
+      if (item.id === profile.id) return { ...profile, points: [...kept, ...additions] }
+      return item
+    })
+    await save('profiles', profiles)
+    finish('idle', 'Записано — ' + additions.map((point) => point.name).join(' и '))
   }
   function record(id) {
     const profile = current()
     const target = view.target
+    if (id === 'sold') id = 'status'
+    if (id === 'status') shortcut()
     const name = pointNames[id] || id
     if (!Object.hasOwn(pointNames, id) && !/^custom-[\w-]+$/.test(id))
       throw new Error('Недопустимая точка')
@@ -71,19 +99,20 @@ export function createCalibration(session, ui) {
     const fail = (error) => finish('error', error.message)
     stop = captureClick(
       target,
-      async (location) => {
+      async (location, parent) => {
+        stop = null
         try {
-          let context = 'Документ'
-          if (['copy', 'client'].includes(id)) context = 'Основное'
-          if (location.modal) context = 'Дополнительное'
-          const point = { ...location, id, name, type: 'click', context }
-          const points = profile.points.filter((item) => item.id !== id)
-          const profiles = data.profiles.map((item) => {
-            if (item.id === profile.id) return { ...profile, points: [...points, point] }
-            return item
-          })
-          await save('profiles', profiles)
-          finish('idle', 'Записано — ' + name)
+          const point = makePoint(id, location)
+          if (id !== 'status') return await savePoints(profile, [point])
+          view.recording = 'sold'
+          onShortcut = () => {
+            const item = captureStatusItem(parent, point)
+            return savePoints(profile, [point, makePoint('sold', item)])
+          }
+          update(
+            'calibrating',
+            'Наведите на «Реализовано» без клика и нажмите ' + shortcut() + '. Отмена — F9.',
+          )
         } catch (error) {
           fail(error)
         }
@@ -91,17 +120,55 @@ export function createCalibration(session, ui) {
       fail,
     )
   }
-  function probe(id) {
-    const point = current().points.find((item) => item.id === id)
+  async function confirm() {
+    if (!onShortcut) return
+    const action = onShortcut
+    onShortcut = null
+    try {
+      await action()
+    } catch (error) {
+      finish('error', error.message)
+    }
+  }
+  async function probe(id) {
+    const profile = current()
+    const point = profile.points.find((item) => item.id === id)
     if (!point) throw new Error('Запишите точку')
     const target = view.target
+    const anchor = profile.points.find((item) => item.id === 'status')
+    let reference = point
+    if (id === 'sold' && anchor) reference = anchor
     let window = inspectWindow(target.id)
-    if (point.modal)
+    if (reference.modal)
       window = windows().find(
-        (info) => info.pid === target.pid && info.title === point.caption && info.id !== target.id,
+        (info) =>
+          belongsToTarget(target, info) && info.title === reference.caption && info.id !== target.id,
       )
     if (!window) throw new Error('Откройте нужное окно')
+    const key = id === 'sold' && shortcut()
     activate(window.id)
+    if (key) {
+      view.busy = true
+      view.recording = 'probe-sold'
+      onShortcut = () => {
+        const parent = inspectWindow(window.id)
+        checkWindow(window, parent)
+        checkSize(reference.window, parent)
+        function active() {
+          if (point.popup) return statusListWindow(parent, point)
+          return inspectWindow()
+        }
+        let list = parent
+        if (point.popup) list = active()
+        pointAt(screenPoint(point, list), list.id, () => checkWindow(list, active()))
+        finish('idle', 'Курсор наведён на записанную точку. Проверьте «Реализовано».', false)
+      }
+      return update(
+        'calibrating',
+        'Раскройте статус вручную и нажмите ' + key + ' для наведения. Отмена — F9.',
+      )
+    }
+    await sleep(200)
     pointAt(screenPoint(point, window), window.id, () => checkWindow(window, inspectWindow()))
   }
   return {
@@ -112,8 +179,9 @@ export function createCalibration(session, ui) {
     remove,
     record,
     probe,
+    confirm,
     cancel() {
-      if (stop) finish('cancelled', 'Калибровка отменена')
+      if (stop || onShortcut) finish('cancelled', 'Калибровка отменена')
     },
   }
 }

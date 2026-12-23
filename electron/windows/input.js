@@ -52,7 +52,10 @@ export function press(keys, guard) {
 }
 export function pointAt(position, id, guard) {
   guard()
-  if (windowAt(position) !== id) throw new Error('Точка перекрыта другим окном')
+  if (windowAt(position) !== id)
+    throw new Error(
+      'Точка перекрыта другим окном. Клик отменён. Уберите перекрывающее окно и проверьте точку через «Навести».',
+    )
   if (!setCursor(position.x, position.y)) throw new Error('Не удалось переместить курсор')
 }
 export function click(position, id, guard, right = false) {

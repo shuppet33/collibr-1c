@@ -11,7 +11,7 @@ const states = {
   idle: 'Ожидание',
   running: 'Выполнение',
   paused: 'Пауза',
-  waitingForDocument: 'Выбор оригинала',
+  waitingForDocument: 'Ожидание копии',
   waitingForConfirmation: 'Подтверждение',
   calibrating: 'Калибровка',
   parsing: 'Разбор',
@@ -46,7 +46,8 @@ export function App() {
         {state.gate === 'exit' && (
           <button onClick={() => command('confirmExit')}>Документ проверен — выйти (Esc)</button>
         )}
-        {state.gate !== 'exit' && (
+        {state.gate === 'copy' && <b>В окне копии нажмите {data.settings.shortcuts.resume}. </b>}
+        {!state.recording && state.gate !== 'exit' && state.gate !== 'copy' && (
           <button disabled={!busy} onClick={() => command('resume')}>
             {(state.gate === 'save' && 'Подтвердить сохранение (Ctrl+S)') || 'Продолжить / подтвердить'}
           </button>

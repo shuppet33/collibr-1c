@@ -27,7 +27,12 @@ test('Negative origins, relocation, DPI, size and focus', () => {
 test('Order and copy gates cannot be skipped', () => {
   const plan = buildPlan(defaultScenario, 'ШЕР', ['Укроп', 'Укроп'])
   assert.equal(plan.filter((step) => step.value === 'Укроп').length, 2)
-  for (const gate of ['copy', 'document', 'save'])
+  assert.deepEqual(
+    plan.slice(0, 7).map((step) => step.point || step.gate || step.value || step.type),
+    ['client', 'clearField', 'ШЕР', 'Enter', 'copy', 'status', 'sold'],
+  )
+  assert.ok(!plan.some((step) => step.point === 'copy'))
+  for (const gate of ['copy', 'save'])
     assert.throws(() =>
       buildPlan(
         defaultScenario.filter((s) => s.gate !== gate),
@@ -36,6 +41,19 @@ test('Order and copy gates cannot be skipped', () => {
       ),
     )
   assert.throws(() => buildPlan(defaultScenario, 'ШЕР', ['']))
+})
+test('Client search needs Enter and no automated selection before manual confirmation', () => {
+  const gate = defaultScenario.findIndex((step) => step.gate === 'copy')
+  const missing = defaultScenario.toSpliced(gate - 1, 1)
+  assert.throws(() => buildPlan(missing, 'ШЕР', ['Лук']))
+  for (const action of [
+    { type: 'click', point: 'copy' },
+    { type: 'click', point: 'custom-row' },
+    { type: 'hotkey', value: 'Down' },
+    { type: 'hotkey', value: 'Enter' },
+  ]) {
+    assert.throws(() => buildPlan(defaultScenario.toSpliced(gate, 0, action), 'ШЕР', ['Лук']))
+  }
 })
 test('Cancellation during a long wait prevents follow-up actions', async () => {
   const executor = createExecutor(() => {})

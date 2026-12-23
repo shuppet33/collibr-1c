@@ -8,10 +8,24 @@ const oldLoop = [
   { type: 'click', point: 'choose' },
 ]
 
+function migrateCopy(data) {
+  const select = data.findIndex((step) => step?.gate === 'document')
+  const click = data.findIndex((step) => step?.point === 'copy')
+  const confirm = data.findIndex((step) => step?.gate === 'copy')
+  if (select < 0 || click <= select || confirm <= click) return data
+  const gate = defaultScenario.findIndex((step) => step.gate === 'copy')
+  const steps = [...data]
+  steps[select] = defaultScenario[gate - 1]
+  steps[confirm] = defaultScenario[gate]
+  steps.splice(click, 1)
+  return steps
+}
+
 export function migrate(key, data) {
   if (key === 'settings' && Number.isInteger(data?.delay) && data.delay >= 80 && data.delay < 500)
     return { ...data, delay: 1200 }
   if (key !== 'scenarios' || !Array.isArray(data)) return data
+  data = migrateCopy(data)
   const table = data.findIndex((step) => step?.point === 'table')
   if (table >= 0 && data[table + 1]?.point === 'select' && data[table + 2]?.point === 'remove') {
     let end = table + 3

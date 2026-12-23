@@ -43,7 +43,7 @@ export function createSession(storage, ui) {
   }
   const session = { data, save, view, update }
   const calibration = createCalibration(session, ui)
-  const runner = createRunner(session)
+  const runner = createRunner(session, ui.avoidMonitor)
   const entries = createCatalog(session)
   function parse(source) {
     view.order = null
@@ -130,6 +130,7 @@ export function createSession(storage, ui) {
         return
       }
       if (action === 'pause') return runner.pause()
+      if (action === 'resume' && global && view.recording) return calibration.confirm()
       if (action === 'resume') return runner.resume(!global)
       if (action === 'confirmExit') return runner.confirmExit(!global)
       if (action === 'snapshot') return view
@@ -149,6 +150,7 @@ export function createSession(storage, ui) {
       if (error instanceof z.ZodError)
         message = 'Проверьте данные — ' + error.issues[0].path.join('.') + ' ' + error.issues[0].message
       if (view.busy) {
+        if (action === 'resume' && view.gate === 'copy') view.message = message
         view.log.unshift(message)
         ui.send(view)
       } else update('error', message)

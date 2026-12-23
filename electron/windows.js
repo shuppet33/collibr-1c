@@ -46,5 +46,5 @@ export function createUi(panel, monitor) {
     monitor?.(view)
     if (!panel.isDestroyed()) panel.webContents.send('collibr:state', view)
   }
-  return { testHandle, openTest, show, send }
+  return { testHandle, openTest, show, send, avoidMonitor: monitor?.avoid }
 }

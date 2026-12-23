@@ -25,7 +25,7 @@ export async function createMonitor(confirmExit) {
   }
   ipcMain.on('monitor:confirm-exit', confirm)
   monitor.on('closed', () => ipcMain.off('monitor:confirm-exit', confirm))
-  return (view) => {
+  function show(view) {
     if (monitor.isDestroyed()) return
     if (!view.busy || view.recording) {
       monitor.hide()
@@ -33,8 +33,20 @@ export async function createMonitor(confirmExit) {
     }
     const { pause, resume } = view.data.settings.shortcuts
     let keys = 'Стоп F9 · Пауза ' + pause + ' · Далее ' + resume
+    if (view.gate === 'copy') keys = 'Стоп F9 · В открытой копии — ' + resume
     if (view.gate === 'exit') keys = 'Оставить открытым — F9'
     monitor.webContents.send('progress', view.message, keys, view.gate === 'exit')
     if (!monitor.isVisible()) monitor.showInactive()
   }
+  show.avoid = (position) => {
+    if (monitor.isDestroyed() || !monitor.isVisible()) return
+    const p = screen.screenToDipPoint(position)
+    const box = monitor.getBounds()
+    if (p.x < box.x || p.x >= box.x + box.width || p.y < box.y || p.y >= box.y + box.height) return
+    const work = screen.getDisplayMatching(box).workArea
+    let x = work.x
+    if (p.x < work.x + box.width) x = work.x + work.width - box.width
+    monitor.setPosition(x, box.y)
+  }
+  return show
 }
