@@ -26,9 +26,9 @@ export function focusTarget(target) {
   checkWindow(target, inspectWindow(target.id))
   if (foreground() !== target.id) activate(target.id)
 }
-export function createDriver(target, settings,blankLastRow=false) {
-  let readyTitle='• Заполнено'
-  if(blankLastRow) readyTitle='• Последняя строка пуста'
+export function createDriver(target, settings, blankLastRow = false) {
+  let readyTitle = '• Заполнено'
+  if (blankLastRow) readyTitle = '• Последняя строка пуста'
   let location
   let confirmedTitle
   let confirmedId

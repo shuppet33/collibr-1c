@@ -65,6 +65,8 @@ async function run() {
     console.log('Test', target.width, target.height, target.dpi, 'conflicts', view.conflicts)
     for (const id of Object.keys(pointNames)) {
       await command('record', id)
+      form.focus()
+      await until(() => foreground() === target.id, view)
       await sleep(140)
       const point = await position(id)
       pointAt(point, target.id, guard)
@@ -88,26 +90,39 @@ async function run() {
     await sleep(350)
     console.log('Reset', form.getTitle(), inspectWindow(target.id).title)
     const products = [
+      'Огурцы колючие',
+      'Огурцы длинные',
       'Лук красный',
       'Свёкла',
       'Лук красный',
       'Укроп',
-      'Курага',
-      'Картофель',
       'Банан',
-      'Груша',
+      'Огурцы колючие',
     ]
     await command('catalog', {
       key: 'clients',
       list: [{ id: 'test', name: 'Тест ШЕР', aliases: ['ШЕР'] }],
     })
+    const catalog = [...new Set(products)].map((name, index) => ({
+      name,
+      id: String(index),
+      aliases: [],
+    }))
+    catalog[0].aliases = ['огурцы кол']
+    catalog[0].replacementId = '1'
+    catalog[1].aliases = ['огурцы длин']
     await command('catalog', {
       key: 'products',
-      list: [...new Set(products)].map((name, index) => ({ name, id: String(index), aliases: [] })),
+      list: catalog,
     })
-    await command('parse', 'Клиент ШЕР\n' + products.join('\n'))
+    await command('parse', 'Клиент ШЕР\nогурцы кол\nогурцы длин\n' + products.slice(2).join('\n'))
     const options = { real: false, repeat: false, preview: true }
+    await command('stock', { id: '0', inStock: true })
     await command('start', options)
+    assert.equal(view.preview.filter((step) => step.includes('Ввести Огурцы колючие')).length, 2)
+    await command('stock', { id: '0', inStock: false })
+    await command('start', options)
+    assert.equal(view.preview.filter((step) => step.includes('Оставить номенклатуру пустой')).length, 2)
     assert.ok(view.preview.length > 20)
     await command('start', { ...options, preview: false })
     await until(() => view.current.startsWith('1/'), view)
@@ -152,8 +167,12 @@ async function run() {
  comment:document.querySelector('#comment').value,
  products:[...document.querySelectorAll('tbody input')].map(input=>input.value)
  })`)
-    assert.deepEqual(result, { client: 'Тест ШЕР', comment: '', products })
-    assert.match(form.getTitle(), /Заполнено/)
+    assert.deepEqual(result, {
+      client: 'Тест ШЕР',
+      comment: '',
+      products: ['', ...products.slice(1, -1), ''],
+    })
+    assert.match(form.getTitle(), /Последняя строка пуста/)
     form.webContents.on('before-input-event', (_, input) => {
       if (input.control && input.type === 'keyDown') console.log('Test keystroke', input.code)
     })

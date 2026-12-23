@@ -55,7 +55,7 @@ export const defaultScenario = [
   { type: 'hotkey', value: 'Escape' },
 ]
 const actions = {
-  leaveBlank:'Оставить номенклатуру пустой',
+  leaveBlank: 'Оставить номенклатуру пустой',
   click: 'Нажать',
   doubleClick: 'Двойной клик',
   rightClick: 'Правый клик',

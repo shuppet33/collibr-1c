@@ -12,7 +12,7 @@
     "test:ui": "npm run build && electron tests/ui.js",
     "test:probe": "electron tests/probe.js",
     "build": "vite build",
-    "dist": "npm run build && electron-packager . Collibr --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(release|src|tests|scripts|\\.smoke)\""
+    "dist": "npm run build && electron-packager . Collibr --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(release|src|tests|scripts|catalogs|\\.smoke)\""
   },
   "dependencies": {
     "fuse.js": "^7.1.0",
@@ -33,3 +33,4 @@
     "vite": "^8.0.0"
   }
 }
+

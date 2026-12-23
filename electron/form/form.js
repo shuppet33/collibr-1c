@@ -66,13 +66,19 @@ rows.addEventListener('keydown', (event) => {
 })
 action('add', 'Добавление', 'Добавление', () => appendRow('', true))
 
-rows.addEventListener('focusin',event=>{
-  if(!event.target.readOnly && accepted===rows.rows.length-1 && event.target.closest('tr').sectionRowIndex===accepted){
+rows.addEventListener('focusin', (event) => {
+  if (state !== 'Добавление' && state !== 'Ввод') return
+  if (
+    !event.target.readOnly &&
+    !event.target.value &&
+    accepted === rows.rows.length - 1 &&
+    event.target.closest('tr').sectionRowIndex === accepted
+  ) {
     transition('Последняя строка пуста')
   }
 })
-rows.addEventListener('input',()=>{
-  if(state==='Последняя строка пуста') transition('Ввод')
+rows.addEventListener('input', () => {
+  if (state === 'Последняя строка пуста') transition('Ввод')
 })
 rows.addEventListener('keydown', (event) => {
   if (!['Enter', 'ArrowDown'].includes(event.key)) return
@@ -80,8 +86,8 @@ rows.addEventListener('keydown', (event) => {
   const input = event.target
   const index = input.closest('tr').sectionRowIndex
   if (event.key === 'ArrowDown') {
-    if(!input.readOnly && index===accepted && !input.value && index+1<rows.rows.length){
-      input.readOnly=true
+    if (!input.readOnly && index === accepted && !input.value && index + 1 < rows.rows.length) {
+      input.readOnly = true
       accepted++
       transition('Ввод')
     }
@@ -97,7 +103,10 @@ rows.addEventListener('keydown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey && event.code === 'KeyS') {
     event.preventDefault()
-    if (state === 'Заполнено' || state==='Последняя строка пуста') transition('Сохранено')
+    if (state === 'Заполнено' || state === 'Последняя строка пуста') {
+      for (const input of rows.querySelectorAll('input')) input.readOnly = true
+      transition('Сохранено')
+    }
   }
   if (event.key === 'Escape' && state === 'Сохранено') {
     field('document').hidden = true

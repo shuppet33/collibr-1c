@@ -56,7 +56,8 @@ export function createExecutor(report) {
         update(next, step.value)
         await checkpoint()
       } else if (step.type === 'wait') await wait(step.value)
-      else if (step.type !== 'leaveBlank') await driver.perform(step, { wait, pause, checkpoint, ensureRunning })
+      else if (step.type !== 'leaveBlank')
+        await driver.perform(step, { wait, pause, checkpoint, ensureRunning })
       last = current
       await wait(delay)
     }

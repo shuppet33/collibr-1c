@@ -1,60 +1,11 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useState } from 'react'
+import { Resolve } from './resolve'
 import { stateAtom, textAtom, command, start } from './store'
-import { searchCatalog } from './search'
-import {productLines} from '../shared/product-lines'
-import {Stock,Replacement} from './replacement'
+import { ProductName } from './product-name'
+import { productLines } from '../shared/product-lines'
+import { Stock, Replacement } from './replacement'
 
-function Resolve({ row, index, list }) {
-  const [query, setQuery] = useState('')
-  const [id, setId] = useState('')
-  const [name, setName] = useState('')
-  const [remember, setRemember] = useState(false)
-  const options = searchCatalog(list, query, row.suggestions)
-  function submit() {
-    const choice = { index, remember }
-    if (name.trim()) choice.name = name
-    else choice.id = id
-    command('resolve', choice)
-  }
-  return (
-    <>
-      <input
-        placeholder="Поиск"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value)
-          setId('')
-        }}
-      />
-      <select value={id} onChange={(event) => setId(event.target.value)}>
-        <option value="">Выберите запись</option>
-        {options.map((entry) => (
-          <option key={entry.id} value={entry.id}>
-            {entry.name} {row.suggestions.includes(entry.id) && ' (вариант)'}
-          </option>
-        ))}
-      </select>
-      <input
-        placeholder="Или новое имя в 1С"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <label>
-        <input
-          type="checkbox"
-          checked={remember}
-          onChange={(event) => setRemember(event.target.checked)}
-        />
-        Запомнить
-      </label>
-      <button disabled={!id && !name.trim()} onClick={submit}>
-        Применить
-      </button>
-    </>
-  )
-}
-function Position({ row, index,line }) {
+function Position({ row, index, line }) {
   const { data } = useAtomValue(stateAtom)
   let list = data.products
   if (!index) list = data.clients
@@ -63,15 +14,18 @@ function Position({ row, index,line }) {
     <tr>
       <td>{index || 'Клиент'}</td>
       <td>{row.raw}</td>
-      <td>{index>0 && entry && <Stock product={entry}/>}</td>
-      <td>{line?.status || row.status}</td>
+      <td>{index > 0 && entry && <Stock product={entry} />}</td>
+      <td className={((!entry || line?.missingId) && 'warning') || ''}>{line?.status || row.status}</td>
       <td>
         {!entry && <Resolve row={row} index={index} list={list} />}
         {entry && !index && entry.name}
         {line?.name}
+        {line?.missingId && <ProductName id={line.missingId} />}
         {line?.empty && <b>Пустая строка</b>}
       </td>
-      <td>{index>0 && entry?.inStock===false && <Replacement row={row} index={index} list={list}/>}</td>
+      <td>
+        {index > 0 && entry?.inStock === false && <Replacement row={row} index={index} list={list} />}
+      </td>
     </tr>
   )
 }
@@ -112,8 +66,8 @@ export function Home() {
   const [text, setText] = useAtom(textAtom)
   const { busy, order, data, waiting, log, preview } = useAtomValue(stateAtom)
   const parsed = order && order.source === text
-  const ready = parsed && order.rows.every((row) => row.id)
-  const lines=productLines(order?.rows.slice(1) || [],data.products)
+  const lines = productLines(order?.rows.slice(1) || [], data.products)
+  const ready = parsed && order.rows[0].id && lines.every((line) => line.name || line.empty)
   return (
     <>
       <fieldset disabled={busy}>
@@ -148,7 +102,10 @@ export function Home() {
             <p>
               Товаров — {order.rows.length - 1} {order.duplicate && <b>Заявка уже встречалась</b>}
             </p>
-            <p>Склад сохраняется для всех заявок. Разовая замена доступна только для отсутствующего товара.</p>
+            <p>
+              Склад сохраняется для всех заявок. Разовая замена доступна только для отсутствующего
+              товара.
+            </p>
             <table>
               <thead>
                 <tr>
@@ -162,7 +119,7 @@ export function Home() {
               </thead>
               <tbody>
                 {order.rows.map((row, index) => (
-                  <Position key={index + row.raw} row={row} index={index} line={lines[index-1]}/>
+                  <Position key={index + row.raw} row={row} index={index} line={lines[index - 1]} />
                 ))}
               </tbody>
             </table>

@@ -1,5 +1,5 @@
 import { defaultScenario, mouseTypes, allowedKeys } from '../../shared/scenario.js'
-import {emptyRow} from '../../shared/product-lines.js'
+import { emptyRow } from '../../shared/product-lines.js'
 
 function requirePlan(condition) {
   if (!condition) throw new Error('Проверьте сценарий, порядок обязательных шагов и подтверждения')
@@ -59,10 +59,14 @@ function substitute(step, values) {
 }
 export function buildPlan(steps, clientName, products) {
   validateScenario(steps)
-  if (!clientName || !products.length || products.some((name) => name!==emptyRow && (typeof name!=='string' || !name.trim())))
+  if (
+    !clientName ||
+    !products.length ||
+    products.some((name) => name !== emptyRow && (typeof name !== 'string' || !name.trim()))
+  )
     throw new Error('Уточните все соответствия')
-  const names=products.map(name=>{
-    if(name===emptyRow) return ''
+  const names = products.map((name) => {
+    if (name === emptyRow) return ''
     return name
   })
   const common = { clientName, products: names.join(', '), productsCount: products.length }
@@ -74,10 +78,10 @@ export function buildPlan(steps, clientName, products) {
     }
     for (const [index, productName] of names.entries()) {
       const productIndex = index + 1
-      const blank = !productName && step.between==='Down'
-      if(blank) plan.push({type:'leaveBlank',productIndex,productsCount:products.length})
+      const blank = !productName && step.between === 'Down'
+      if (blank) plan.push({ type: 'leaveBlank', productIndex, productsCount: products.length })
       for (const action of step.steps) {
-        if(blank && ['typeText','hotkey'].includes(action.type)) continue
+        if (blank && ['typeText', 'hotkey'].includes(action.type)) continue
         const item = substitute(action, { ...common, productIndex, productName })
         plan.push({ ...item, productIndex, productsCount: products.length })
       }

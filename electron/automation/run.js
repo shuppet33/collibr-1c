@@ -4,7 +4,7 @@ import { prepare, createDriver, focusTarget } from './driver.js'
 import { createExecutor } from './executor.js'
 import { resolveNames } from '../orders.js'
 import { describe } from '../../shared/scenario.js'
-import {emptyRow} from '../../shared/product-lines.js'
+import { emptyRow } from '../../shared/product-lines.js'
 
 export function createRunner(session) {
   const { view, data, save, update } = session
@@ -88,7 +88,7 @@ export function createRunner(session) {
     view.last = ''
     view.current = ''
     job = createExecutor(report)
-    driver = createDriver(target, data.settings,products.at(-1)===emptyRow)
+    driver = createDriver(target, data.settings, products.at(-1) === emptyRow)
     update('running', 'Переключение на целевое окно')
     void execute(plan, {
       client,

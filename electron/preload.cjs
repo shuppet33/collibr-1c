@@ -13,6 +13,7 @@ const commands = [
   'read',
   'waiting',
   'resolve',
+  'setProductName',
   'replacement',
   'stock',
   'catalog',

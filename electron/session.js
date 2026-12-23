@@ -69,15 +69,24 @@ export function createSession(storage, ui) {
     waiting: (value) => {
       view.waiting = z.boolean().parse(value)
     },
-    stock:value=>entries.stock(z.object({id,inStock:z.boolean()}).parse(value)),
-    replacement:value=>entries.replacement(z.object({index:z.int().positive(),choice:z.enum(['catalog','empty','replace']),id:id.optional()}).parse(value)),
+    stock: (value) => entries.stock(z.object({ id, inStock: z.boolean() }).parse(value)),
+    replacement: (value) =>
+      entries.replacement(
+        z
+          .object({
+            index: z.int().positive(),
+            choice: z.enum(['catalog', 'empty', 'replace']),
+            id: id.optional(),
+          })
+          .parse(value),
+      ),
+    setProductName: (value) => entries.setProductName(z.object({ id, name: label }).parse(value)),
     resolve: (value) =>
       entries.resolve(
         z
-          .object({
+          .strictObject({
             index: z.int().nonnegative(),
-            id: id.optional(),
-            name: label.optional(),
+            id,
             remember: z.boolean(),
           })
           .parse(value),

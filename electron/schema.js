@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { validateScenario } from './automation/plan.js'
 import { defaultScenario, mouseTypes } from '../shared/scenario.js'
-import {validateReplacements} from '../shared/product-lines.js'
+import { validateReplacements } from '../shared/product-lines.js'
 
 export const label = z
   .string()
@@ -10,13 +10,22 @@ export const label = z
   .max(300)
   .regex(/^[^\p{Cc}]+$/u)
 export const id = z.string().regex(/^[\w-]{1,100}$/)
-export const catalogEntry = z.object({ id, name: label, aliases: z.array(label), replacementId:id.optional(),inStock:z.boolean().optional() })
+export const catalogEntry = z.object({
+  id,
+  name: z.union([label, z.literal('')]),
+  aliases: z.array(label),
+  replacementId: id.optional(),
+  inStock: z.boolean().optional(),
+})
 function uniqueById(schema) {
   return z
     .array(schema)
     .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, 'Повторяющиеся id')
 }
-export const catalog = uniqueById(catalogEntry)
+export const catalog = uniqueById(
+  catalogEntry.refine((entry) => !!entry.name || entry.aliases.length > 0, 'Укажите название в MAX'),
+)
+const clients = uniqueById(catalogEntry.extend({ name: label }))
 const coordinate = z.int().min(-100000).max(100000)
 const size = z.int().positive().max(100000)
 const geometry = z.object({
@@ -88,7 +97,7 @@ const history = z.array(
   }),
 )
 export const schemas = {
-  clients: catalog,
+  clients,
   products: catalog,
   profiles: uniqueById(profile),
   settings,
