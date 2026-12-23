@@ -97,6 +97,14 @@ const history = z.array(
   }),
 )
 export const schemas = {
+  rules: uniqueById(
+    z.strictObject({
+      id,
+      group: label,
+      targetId: id,
+      day: z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?$/),
+    }),
+  ),
   clients,
   products: catalog,
   profiles: uniqueById(profile),
@@ -105,6 +113,7 @@ export const schemas = {
   history,
 }
 export const defaults = {
+  rules: [],
   clients: [],
   products: [],
   profiles: [],

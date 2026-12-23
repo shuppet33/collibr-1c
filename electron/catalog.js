@@ -4,6 +4,8 @@ import { catalog } from './schema.js'
 import { matchOrder } from './orders.js'
 import { normalize, clientKey } from '../shared/names.js'
 import { productLines } from '../shared/product-lines.js'
+import { readNames, mergeNames } from './import-names.js'
+import { activeRules, putRule } from './rules.js'
 
 export function createCatalog(session) {
   const { data, view, save, update } = session
@@ -59,8 +61,36 @@ export function createCatalog(session) {
     status()
   }
   async function change(key, list) {
+    if (
+      key === 'products' &&
+      data.rules.some((rule) => !list.some((item) => item.id === rule.targetId && item.name))
+    )
+      throw new Error('Сначала измените или удалите правило, использующее этот товар')
     await save(key, list)
     refresh()
+  }
+  async function replaceRules(rules) {
+    await save('rules', rules)
+    if (!view.order) return update('idle', 'Правила обновлены')
+    const rows = matchOrder(view.order.source, data).rows
+    for (const [index, next] of rows.entries()) {
+      const previous = view.order.rows[index]
+      if (!previous.ruleId && !next.ruleId) continue
+      if (previous.ruleId === next.ruleId && previous.id === next.id && previous.status === next.status)
+        continue
+      view.order.rows[index] = next
+    }
+    status()
+  }
+  async function rule(value) {
+    if (value.action === 'remove') return replaceRules(data.rules.filter((rule) => rule.id !== value.id))
+    return replaceRules(putRule(data, value))
+  }
+  async function expire() {
+    const active = activeRules(data.rules)
+    if (active.length === data.rules.length) return false
+    await replaceRules(active)
+    return true
   }
   async function setProductName({ id, name }) {
     const index = data.products.findIndex((entry) => entry.id === id)
@@ -87,6 +117,7 @@ export function createCatalog(session) {
       const conflict = entries.some(
         (record) =>
           record.id !== entry.id &&
+          (record.name || !entry.name) &&
           [record.name, ...record.aliases].some((term) => toKey(term) === original),
       )
       if (conflict)
@@ -97,18 +128,60 @@ export function createCatalog(session) {
     }
     if (remember) await save(key, entries)
     row.id = entry.id
+    delete row.ruleId
+    delete row.day
+    delete row.group
+    delete row.percent
+    delete row.choice
+    delete row.replacementId
     row.status = 'Вручную'
     if (remember) {
       for (const other of view.order.rows.slice(1)) {
-        if (key === 'products' && !other.id && normalize(other.raw) === normalize(row.raw)) {
+        if (
+          key === 'products' &&
+          !other.id &&
+          normalize(other.raw) === normalize(row.raw) &&
+          !/\d/.test(entry.name) &&
+          other.status !== 'Выберите вариант 1С'
+        ) {
           other.id = entry.id
           other.status = 'Псевдоним'
+          delete other.percent
         }
       }
     }
     status()
   }
+  async function importNames() {
+    const { filePaths } = await dialog.showOpenDialog({
+      title: 'Выберите выгрузку номенклатуры 1С',
+      filters: [{ name: 'Наименования 1С', extensions: ['xlsx', 'csv', 'txt'] }],
+      properties: ['openFile'],
+    })
+    if (!filePaths.length) return
+    const names = await readNames(filePaths[0])
+    const { list, added, filled, skipped } = mergeNames(data.products, names)
+    if (!added && !filled) return update('idle', 'Все наименования уже есть в справочнике')
+    const details = [
+      'Новых наименований — ' + added + '. Заполнится пустых полей по совпадению — ' + filled + '.',
+      'Уже есть или повторяются — ' + skipped + '. Одинаковые названия учитываются один раз.',
+      'Существующие названия и склад сохранятся. Выборы в открытой заявке сбросятся.',
+      '',
+      ...names.slice(0, 5),
+    ]
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      message: 'Загрузить названия из 1С?',
+      detail: details.join('\n'),
+      buttons: ['Загрузить', 'Отмена'],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    if (response === 0) await change('products', list)
+  }
   async function transfer(key, action) {
+    if (action === 'names' && key === 'products') return importNames()
+    if (action === 'names') throw new Error('Выберите справочник товаров')
     const filters = [{ name: 'JSON', extensions: ['json'] }]
     if (action === 'export') {
       const { filePath } = await dialog.showSaveDialog({ defaultPath: key + '.json', filters })
@@ -121,5 +194,5 @@ export function createCatalog(session) {
     const imported = catalog.parse(packet.data || packet)
     await change(key, [...data[key], ...imported])
   }
-  return { change, resolve, transfer, status, replacement, stock, setProductName }
+  return { change, resolve, transfer, status, replacement, stock, setProductName, rule, expire }
 }

@@ -115,7 +115,14 @@ async function run() {
       key: 'products',
       list: catalog,
     })
-    await command('parse', 'Клиент ШЕР\nогурцы кол\nогурцы длин\n' + products.slice(2).join('\n'))
+    await command(
+      'parse',
+      'Клиент ШЕР\nОГУР КОЛ\nогур дл\nкрасный лук\nСвекла\nУлк мелкий\nУкроп\nБнаан\nОгурцы колючие',
+    )
+    await command('rule', { action: 'save', group: 'Лук', targetId: '2', duration: 'today' })
+    assert.equal(view.order.rows[5].id, '2')
+    assert.ok(view.order.rows[5].ruleId)
+    assert.equal(view.order.rows[7].status, 'Автоподбор')
     const options = { real: false, repeat: false, preview: true }
     await command('stock', { id: '0', inStock: true })
     await command('start', options)

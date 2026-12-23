@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -18,7 +19,9 @@ async function checkAvailability(panel) {
   await run("window.collibr.parse('ШЕР\\nогурцы кол\\nогурцы длин')")
   await sleep(200)
   async function output() {
-    return run("[...document.querySelectorAll('fieldset tbody tr')].map(row=>row.cells[4].textContent)")
+    return run(
+      "[...document.querySelectorAll('fieldset tbody tr')].map(row=>row.cells[4].querySelector('select')?.selectedOptions[0].textContent || row.cells[4].textContent)",
+    )
   }
   const original = ['ШЕР', 'Огурцы колючие', 'Огурцы длинные']
   assert.deepEqual(await output(), original)
@@ -71,6 +74,8 @@ async function check() {
     console.log('PASS preload, calibration and order screen')
     await checkAvailability(panel)
     await checkUnknowns(panel)
+    await checkNames(panel)
+    await checkRules(panel)
     return
   }
   throw new Error('Не отобразилась панель приложения')
@@ -103,6 +108,82 @@ async function checkUnknowns(panel) {
   assert.equal(snapshot.data.products.length, 1)
   assert.equal(snapshot.data.products[0].name, 'Проверка 1С')
   console.log('PASS unknown client and item warnings and editing without creating new records')
+}
+async function checkNames(panel) {
+  const run = (script) => panel.webContents.executeJavaScript(script)
+  const file = path.join(app.getPath('userData'), 'names.csv')
+  await writeFile(file, 'Код;Наименование\n1;Груша Конференция\n2;Груша Аббат\n3;Лук зеленый')
+  const { showOpenDialog, showMessageBox } = dialog
+  try {
+    dialog.showOpenDialog = async () => ({ filePaths: [file] })
+    dialog.showMessageBox = async () => ({ response: 0 })
+    await run("window.collibr.transfer({key:'products',action:'names'})")
+  } finally {
+    Object.assign(dialog, { showOpenDialog, showMessageBox })
+  }
+  const parse = "window.collibr.parse('ШЕР\\nГруша 4 кг\\nЗЕЛ Лук')"
+  await run(parse)
+  await sleep(200)
+  const selector = "document.querySelector('.product-choice')"
+  const blocked =
+    "[...document.querySelectorAll('button')].find(b=>b.textContent==='Показать план').disabled"
+  assert.equal(await run(blocked), false)
+  assert.match(await run("document.querySelector('fieldset tbody').innerText"), /Груша 4 кг/)
+  assert.equal(await run(selector + '.options.length'), 2)
+  assert.match(await run(selector + '.selectedOptions[0].textContent'), /Груша .*%/)
+  const initial = await run(selector + '.value')
+  await run(
+    selector + '.selectedIndex=1;' + selector + ".dispatchEvent(new Event('change',{bubbles:true}))",
+  )
+  await sleep(250)
+  assert.notEqual(await run(selector + '.value'), initial)
+  assert.equal(await run(blocked), false)
+  assert.match(
+    await run(
+      "document.querySelector('fieldset tbody tr:last-child .product-choice').selectedOptions[0].textContent",
+    ),
+    /^Лук зеленый · \d+%$/,
+  )
+  await run(parse)
+  await sleep(200)
+  assert.equal(await run(selector + '.value'), initial)
+  assert.equal(await run(blocked), false)
+  console.log('PASS import, automatic nearest, percent, manual override and next order')
+}
+async function checkRules(panel) {
+  const run = (script) => panel.webContents.executeJavaScript(script)
+  const parse = "window.collibr.parse('ШЕР\\nБаклажан имп\\nНаклажан крупный\\nбакл\\nбакжан')"
+  await run(
+    "window.collibr.catalog({key:'products',list:['Баклажан','Баклажан имп','Баклажан грунт'].map((name,i)=>({name,id:String(i),aliases:[]}))})",
+  )
+  await run(parse)
+  await sleep(200)
+  const root = "document.querySelector('select.product-choice')"
+  assert.equal(await run(root + '.options.length'), 3)
+  await run(
+    "[...document.querySelectorAll('tbody button')].find(button=>button.textContent==='Правило для группы').click()",
+  )
+  await sleep(120)
+  assert.equal(await run("document.querySelector('input[name=group]').value"), 'Баклажан')
+  await run(
+    "(()=>{const select=document.querySelector('select[name=targetId]');select.value='2';select.dispatchEvent(new Event('change',{bubbles:true}))})()",
+  )
+  await sleep(100)
+  await run("document.querySelector('.rule-form').requestSubmit()")
+  await sleep(300)
+  const state = await run('window.collibr.snapshot()')
+  assert.equal(state.data.rules.length, 1)
+  assert.ok(state.data.rules[0].day)
+  const values = "[...document.querySelectorAll('tbody tr')].slice(1).map(row=>row.cells[4].textContent)"
+  assert.deepEqual(await run(values), Array(4).fill('Баклажан грунт'))
+  await run(parse)
+  await sleep(150)
+  assert.deepEqual(await run(values), Array(4).fill('Баклажан грунт'))
+  await run("window.collibr.rule({action:'remove',id:'" + state.data.rules[0].id + "'})")
+  await sleep(150)
+  assert.equal(await run(root + '.value'), '1')
+  assert.equal(await run("document.querySelectorAll('.product-choice').length"), 4)
+  console.log('PASS group rule from order, exact override, reparse and restoring dropdowns')
 }
 check()
   .then(() => app.exit(0))

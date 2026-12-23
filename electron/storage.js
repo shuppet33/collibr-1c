@@ -3,6 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { validate, defaults } from './schema.js'
 import { migrate } from './migration.js'
+import { activeRules } from './rules.js'
 
 export async function openStorage(folder) {
   await mkdir(folder, { recursive: true })
@@ -49,5 +50,7 @@ export async function openStorage(folder) {
       await save(key, initial)
     }
   }
+  const rules = activeRules(data.rules)
+  if (rules.length !== data.rules.length) await save('rules', rules)
   return { data, save, flush: () => queue }
 }

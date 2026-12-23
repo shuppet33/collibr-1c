@@ -69,9 +69,14 @@ function productName(line) {
   }
   return name
 }
-export function productNames(line) {
+export function productParts(line) {
   const parts = cleanLine(line).split(
     /(?<=\d\s*(?:кг|шт|гр))\s+(?!вес\s)(?=[а-яё][а-яё -]*\s*\d+[.,]?\d*\s*(?:кг|шт|гр))/iu,
   )
-  return parts.map(productName).filter(Boolean)
+  return parts
+    .map((part) => ({ name: productName(part), source: (parts.length > 1 && part) || line.trim() }))
+    .filter((part) => part.name)
+}
+export function productNames(line) {
+  return productParts(line).map((part) => part.name)
 }

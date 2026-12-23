@@ -31,6 +31,7 @@ async function start() {
     'read',
     'waiting',
     'resolve',
+    'rule',
     'setProductName',
     'replacement',
     'stock',

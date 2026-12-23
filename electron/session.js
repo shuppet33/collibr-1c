@@ -6,9 +6,20 @@ import { createRunner } from './automation/run.js'
 import { id, label, catalog, settings, schemas } from './schema.js'
 import { matchOrder } from './orders.js'
 import { registerShortcuts } from './shortcuts.js'
+import { localDay } from '../shared/groups.js'
 
 const catalogKey = z.enum(['products', 'clients'])
 const orderText = z.string().max(50000)
+const ruleCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('remove'), id }),
+  z.strictObject({
+    action: z.literal('save'),
+    id: id.optional(),
+    group: label,
+    targetId: id,
+    duration: z.enum(['today', 'permanent']),
+  }),
+])
 export function createSession(storage, ui) {
   const { data, save } = storage
   const view = {
@@ -61,6 +72,8 @@ export function createSession(storage, ui) {
     record: (value) => calibration.record(id.parse(value)),
     probe: (value) => calibration.probe(id.parse(value)),
     parse,
+    rule: (value) => entries.rule(ruleCommand.parse(value)),
+    expire: () => {},
     async read() {
       if (!view.waiting) return
       ui.show()
@@ -93,7 +106,7 @@ export function createSession(storage, ui) {
       ),
     catalog: ({ key, list }) => entries.change(catalogKey.parse(key), catalog.parse(list)),
     transfer: ({ key, action }) =>
-      entries.transfer(catalogKey.parse(key), z.enum(['import', 'export']).parse(action)),
+      entries.transfer(catalogKey.parse(key), z.enum(['import', 'export', 'names']).parse(action)),
     async settings(value) {
       const parsed = settings.parse(value)
       await save('settings', { ...parsed, active: data.settings.active })
@@ -123,6 +136,8 @@ export function createSession(storage, ui) {
       if (pending || view.busy) throw new Error('Завершите текущую операцию')
       pending = true
       try {
+        if ((await entries.expire()) && action === 'start')
+          throw new Error('Дневные правила изменились. Проверьте заявку перед запуском.')
         if (!Object.hasOwn(actions, action)) throw new Error('Неизвестная команда')
         await actions[action](value)
         ui.send(view)
@@ -141,10 +156,16 @@ export function createSession(storage, ui) {
     }
   }
   bind()
+  const tick = setInterval(() => {
+    if (pending || view.busy || !data.rules.length) return
+    const today = localDay()
+    if (data.rules.some((rule) => rule.day && rule.day !== today)) void dispatch('expire')
+  }, 1000)
   return {
     view,
     dispatch,
     dispose() {
+      clearInterval(tick)
       shortcuts.dispose()
       runner.cancel()
       calibration.cancel()

@@ -1,4 +1,24 @@
 import { normalize } from '../shared/names.js'
+import { createSearch } from '../shared/product-search.js'
+
+const indexes = new WeakMap()
+export function searchProducts(list, query) {
+  if (!query.trim()) return list
+  if (!indexes.has(list)) indexes.set(list, createSearch(list))
+  const ranked = indexes.get(list)(query)
+  const results = ranked.map((hit) => hit.entry)
+  return [...new Set([...results, ...searchCatalog(list, query)])]
+}
+
+export function productOptions(list, query, suggestions) {
+  if (query.trim()) {
+    const results = searchProducts(list, query)
+    if (list.some((item) => item.name)) return results.filter((item) => item.name).slice(0, 60)
+    return results.slice(0, 60)
+  }
+  const lookup = new Map(list.map((item) => [item.id, item]))
+  return suggestions.map((id) => lookup.get(id)).filter(Boolean)
+}
 
 export function searchCatalog(list, query, suggestions = []) {
   const needle = normalize(query)

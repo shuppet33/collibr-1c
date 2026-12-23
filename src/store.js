@@ -3,6 +3,8 @@ import { atom, getDefaultStore } from 'jotai'
 export const stateAtom = atom(null)
 export const tabAtom = atom('Обработка заявки')
 export const textAtom = atom('')
+export const editingRowAtom = atom(false)
+export const ruleDraftAtom = atom(null)
 export const alertAtom = atom('')
 const store = getDefaultStore()
 
@@ -11,6 +13,8 @@ export function connect() {
     const previous = store.get(stateAtom)
     if (!previous && !state.data.profiles.length) store.set(tabAtom, 'Калибровка')
     if (state.state === 'parsing') {
+      store.set(ruleDraftAtom, null)
+      store.set(editingRowAtom, false)
       store.set(tabAtom, 'Обработка заявки')
       store.set(alertAtom, '')
     }

@@ -1,27 +1,48 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { Resolve } from './resolve'
-import { stateAtom, textAtom, command, start } from './store'
+import { stateAtom, textAtom, command, start, editingRowAtom, ruleDraftAtom } from './store'
+import { Rules, RuleButton } from './rules'
+import { ProductChoice } from './product-choice'
 import { ProductName } from './product-name'
 import { productLines } from '../shared/product-lines'
 import { Stock, Replacement } from './replacement'
 
-function Position({ row, index, line }) {
-  const { data } = useAtomValue(stateAtom)
+function Position({ row, index, line, editing, setEditing }) {
+  const { data, busy } = useAtomValue(stateAtom)
   let list = data.products
   if (!index) list = data.clients
   const entry = list.find((item) => item.id === row.id)
   return (
     <tr>
       <td>{index || 'Клиент'}</td>
-      <td>{row.raw}</td>
+      <td>{row.source || row.raw}</td>
       <td>{index > 0 && entry && <Stock product={entry} />}</td>
-      <td className={((!entry || line?.missingId) && 'warning') || ''}>{line?.status || row.status}</td>
+      <td className={((!entry || line?.missingId || row.percent < 90) && 'warning') || ''}>
+        {line?.status || row.status}
+        {row.percent && (
+          <strong title="Сходство текста с названием или группой"> · {row.percent}%</strong>
+        )}
+        {index > 0 && entry && (
+          <>
+            <button onClick={() => setEditing(!editing && index)}>
+              {(editing && 'Отмена') || 'Изменить'}
+            </button>
+            {!editing && <RuleButton row={row} targetId={row.id} />}
+          </>
+        )}
+      </td>
       <td>
-        {!entry && <Resolve row={row} index={index} list={list} />}
+        {(!entry || editing) && (
+          <Resolve row={row} index={index} list={list} done={() => setEditing(false)} />
+        )}
         {entry && !index && entry.name}
-        {line?.name}
-        {line?.missingId && <ProductName id={line.missingId} />}
-        {line?.empty && <b>Пустая строка</b>}
+        {!editing &&
+          line?.name &&
+          ((busy && line.name) || (
+            <ProductChoice row={row} line={line} index={index} products={list} entry={entry} />
+          ))}
+        {!editing && line?.missingId && <ProductName id={line.missingId} />}
+        {!editing && line?.empty && <b>Пустая строка</b>}
       </td>
       <td>
         {index > 0 && entry?.inStock === false && <Replacement row={row} index={index} list={list} />}
@@ -63,14 +84,18 @@ function History({ entries }) {
   )
 }
 export function Home() {
+  const [editing, setEditing] = useAtom(editingRowAtom)
+  const draft = useAtomValue(ruleDraftAtom)
   const [text, setText] = useAtom(textAtom)
   const { busy, order, data, waiting, log, preview } = useAtomValue(stateAtom)
   const parsed = order && order.source === text
   const lines = productLines(order?.rows.slice(1) || [], data.products)
-  const ready = parsed && order.rows[0].id && lines.every((line) => line.name || line.empty)
+  const ready =
+    parsed && !draft && !editing && order.rows[0].id && lines.every((line) => line.name || line.empty)
   return (
     <>
       <fieldset disabled={busy}>
+        <Rules />
         <label>
           <input type="checkbox" checked={waiting} onChange={() => command('waiting', !waiting)} />
           Ожидать заявку по {data.settings.shortcuts.read}
@@ -103,8 +128,8 @@ export function Home() {
               Товаров — {order.rows.length - 1} {order.duplicate && <b>Заявка уже встречалась</b>}
             </p>
             <p>
-              Склад сохраняется для всех заявок. Разовая замена доступна только для отсутствующего
-              товара.
+              Процент показывает сходство текста. Сверьте автоподбор, особенно сорт и фасовку. Изменения
+              склада сохраняются для всех заявок.
             </p>
             <table>
               <thead>
@@ -119,7 +144,14 @@ export function Home() {
               </thead>
               <tbody>
                 {order.rows.map((row, index) => (
-                  <Position key={index + row.raw} row={row} index={index} line={lines[index - 1]} />
+                  <Position
+                    key={index + ':' + (row.source || row.raw)}
+                    row={row}
+                    index={index}
+                    line={lines[index - 1]}
+                    editing={editing === index}
+                    setEditing={setEditing}
+                  />
                 ))}
               </tbody>
             </table>

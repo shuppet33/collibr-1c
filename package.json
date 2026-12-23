@@ -12,11 +12,13 @@
     "test:ui": "npm run build && electron tests/ui.js",
     "test:probe": "electron tests/probe.js",
     "build": "vite build",
-    "dist": "npm run build && electron-packager . Collibr --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(release|src|tests|scripts|catalogs|\\.smoke)\""
+    "dist": "npm run build && electron-packager . Collibr --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(release|src|tests|scripts|catalogs|\\.smoke|\\.idea|\\.git)\""
   },
   "dependencies": {
+    "csv-parse": "^6.2.1",
     "fuse.js": "^7.1.0",
     "koffi": "3.5.1",
+    "read-excel-file": "^6.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -33,4 +35,3 @@
     "vite": "^8.0.0"
   }
 }
-
