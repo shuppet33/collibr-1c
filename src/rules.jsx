@@ -1,3 +1,4 @@
+import styles from './app.module.css'
 import { useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { command, stateAtom, editingRowAtom, ruleDraftAtom } from './store'
@@ -50,7 +51,7 @@ function RuleForm({ draft, close }) {
     }
   }
   return (
-    <form className="rule-form" onSubmit={save}>
+    <form className={styles.ruleForm} onSubmit={save}>
       <b>{(draft.raw && 'В заявке — ' + draft.raw) || 'Правило для группы товаров'}</b>
       <label>
         Группа{' '}
@@ -109,7 +110,7 @@ function RuleForm({ draft, close }) {
         )}
         {!applies && <div role="alert">Группа не подходит к исходной строке</div>}
         {same && (
-          <div className="warning">
+          <div className={styles.warning}>
             Для этой группы и срока уже выбрано «
             {data.products.find((p) => p.id === same.targetId)?.name}».{' '}
             {(draft.id && 'Измените существующее правило.') || 'Сохранение заменит выбор.'}
@@ -143,7 +144,7 @@ export function Rules() {
       command('rule', { action: 'remove', id: rule.id })
   }
   return (
-    <div className="rules">
+    <div className={styles.rules}>
       <button onClick={() => setVisible(!visible)}>Правила подстановки ({rules.length})</button>
       <button onClick={() => open({ group: '', targetId: '', duration: 'today' })}>Новое правило</button>
       {draft && (

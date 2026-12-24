@@ -60,7 +60,7 @@ test('Scenarios cannot remove review gates or add extra exit/save keys', () => {
 
   const altered = structuredClone(defaultScenario)
 
-  altered.find((step) => step.between).between = undefined
+  altered.find((step) => step.type === 'repeat').between = 'Down'
 
   assert.throws(() => validate('scenarios', altered))
 })

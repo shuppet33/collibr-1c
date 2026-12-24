@@ -1,7 +1,15 @@
 import { command } from './store'
 import { displayName } from '../shared/names'
 
-export function CatalogForm({ kind, list, editing, setEditing }) {
+import styles from './app.module.css'
+
+function reveal(form) {
+  if (!form) return
+  form.elements.namedItem('aliases').focus({ preventScroll: true })
+  form.scrollIntoView({ block: 'start' })
+}
+
+export function CatalogForm({ kind, list, editing, close }) {
   const products = kind === 'products'
   async function submit(event) {
     event.preventDefault()
@@ -25,30 +33,43 @@ export function CatalogForm({ kind, list, editing, setEditing }) {
     const updated = [...list]
     updated[index] = item
     if (await command('catalog', { key: kind, list: updated })) {
-      form.reset()
-      setEditing(null)
+      close()
     }
   }
 
   return (
-    <form key={editing.id} onSubmit={submit}>
-      <input
-        required={!products}
-        name="name"
-        defaultValue={editing.name}
-        placeholder={(products && 'Точное наименование в 1С') || 'Код для поиска в 1С'}
-      />
-      <input name="aliases" defaultValue={editing.aliases.join('; ')} placeholder="Псевдонимы через ;" />
+    <form className={styles.editor} key={editing.id} ref={reveal} onSubmit={submit}>
+      <strong>Изменить запись · {displayName(editing)}</strong>
+      <label>
+        {(products && 'Название в 1С') || 'Код клиента'}
+        <input
+          required
+          name="name"
+          defaultValue={editing.name}
+          placeholder={(products && 'Точное наименование в 1С') || 'Код для поиска в 1С'}
+        />
+      </label>
+      <label>
+        Псевдонимы через точку с запятой
+        <input
+          name="aliases"
+          defaultValue={editing.aliases.join('; ')}
+          placeholder="Псевдонимы через ;"
+        />
+      </label>
       {products && (
         <>
-          <select
-            name="stock"
-            aria-label="Наличие товара"
-            defaultValue={String(editing.inStock !== false)}
-          >
-            <option value="true">В наличии</option>
-            <option value="false">Нет на складе</option>
-          </select>
+          <label>
+            Склад
+            <select
+              name="stock"
+              aria-label="Наличие товара"
+              defaultValue={String(editing.inStock !== false)}
+            >
+              <option value="true">В наличии</option>
+              <option value="false">Нет на складе</option>
+            </select>
+          </label>
           <label>
             Если нет на складе{' '}
             <select name="replacement" defaultValue={editing.replacementId || ''}>
@@ -64,10 +85,12 @@ export function CatalogForm({ kind, list, editing, setEditing }) {
           </label>
         </>
       )}
-      <button>Сохранить</button>
-      <button type="button" onClick={() => setEditing(null)}>
-        Отмена
-      </button>
+      <div>
+        <button className={styles.primary}>Сохранить</button>
+        <button type="button" onClick={close}>
+          Отмена
+        </button>
+      </div>
     </form>
   )
 }

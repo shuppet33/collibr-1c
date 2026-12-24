@@ -10,6 +10,7 @@ export function productLines(rows, products) {
   const byId = new Map(products.map((item) => [item.id, item]))
   const requested = new Set(rows.map((row) => row.id))
   return rows.map((row) => {
+    if (row.emptyGroup && !row.id) return { status: row.status, empty: true }
     const product = byId.get(row.id)
     if (!product) return { status: row.status }
     if (product.inStock !== false) return fill(product, row.status)

@@ -1,3 +1,4 @@
+import { createNameLookup } from './product-aliases.js'
 import { createSearch, productKey, tokenScore } from '../shared/product-search.js'
 
 const cache = new WeakMap()
@@ -24,11 +25,27 @@ function packagesFor(products) {
   return families
 }
 
+function groupVariants(products) {
+  const groups = new Map()
+  for (const item of products) {
+    const words = productKey(item.name).split(' ')
+    while (words.length > 1) {
+      words.pop()
+      const prefix = words.join(' ')
+      if (!groups.has(prefix)) groups.set(prefix, new Map())
+      groups.get(prefix).set(productKey(item.name), item.id)
+    }
+  }
+  return groups
+}
+
 export function productMatcher(products) {
   if (cache.has(products)) return cache.get(products)
   const exact = indexTerms(products)
   const named = products.filter((item) => item.name)
   const families = packagesFor(named)
+  const groups = groupVariants(named)
+  const lookup = createNameLookup(named)
   const search = createSearch(named)
   const pending = createSearch(products.filter((item) => !item.name))
   function match(raw, source = raw) {
@@ -50,6 +67,25 @@ export function productMatcher(products) {
         (families.has(name) && (key !== name || /\d/.test(source))) ||
         (key !== name && /\d/.test(name) && /\d/.test(source))
       if (!checkPack) return { ...row, id: direct.id, percent: 100, status: 'Точно' }
+    }
+    const variants = groups.get(key)
+    if (!hits.length && variants?.size > 1 && !families.has(key)) {
+      return {
+        ...row,
+        emptyGroup: true,
+        status: 'Группа без правила',
+        suggestions: [...variants.values()],
+      }
+    }
+    let preferredId
+    if (!hits.length && !families.has(key)) {
+      const matches = lookup(raw)
+      if (matches?.size > 1) return { ...row, status: 'Выберите вариант 1С', suggestions: [...matches] }
+      if (matches?.size === 1) {
+        const [id] = matches
+        const target = named.find((item) => item.id === id)
+        if (!families.has(productKey(target.name)) && !/\d/.test(target.name)) preferredId = id
+      }
     }
     // MAX synonyms can expand the search, but cannot displace a specific 1C match.
     let ranked = search(raw, source)
@@ -77,6 +113,13 @@ export function productMatcher(products) {
       return { ...row, id: hits[0].id, status: 'Укажите наименование в 1С' }
     const suggestions = new Set()
     const scores = new Map()
+    const preferred = preferredId && ranked.find((hit) => hit.entry.id === preferredId)
+    if (preferredId && !preferred)
+      return { ...row, id: preferredId, status: 'Автоподбор', suggestions: [preferredId] }
+    if (preferred) {
+      suggestions.add(preferredId)
+      scores.set(preferredId, preferred.percent)
+    }
     for (const hit of ranked) {
       if ((full.size && !hit.all) || suggestions.has(hit.entry.id)) continue
       suggestions.add(hit.entry.id)
@@ -89,8 +132,15 @@ export function productMatcher(products) {
     }
     row.suggestions = [...suggestions].slice(0, Math.max(12, full.size, ready.length))
     row.scores = Object.fromEntries(row.suggestions.map((id) => [id, scores.get(id)]))
-    const best = ranked.find((hit) => suggestions.has(hit.entry.id) && hit.value > 0)
+    const best = preferred || ranked.find((hit) => suggestions.has(hit.entry.id) && hit.value > 0)
     if (ready.length > 1 || (!named.length && hits.length > 1)) row.status = 'Конфликт'
+    else if (
+      !ready.length &&
+      hits.length &&
+      row.suggestions.length &&
+      !hits.some((item) => item.inStock === false)
+    )
+      row.status = 'Выберите вариант 1С'
     else if (best && !hits.some((item) => !item.name && item.inStock === false)) {
       return { ...row, id: best.entry.id, status: 'Автоподбор', percent: best.percent }
     } else if (full.size > 1 || ready.length) row.status = 'Выберите вариант 1С'

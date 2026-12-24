@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, clipboard, dialog } from 'electron'
 import path from 'node:path'
 
 export function createWindow(options) {
@@ -46,5 +46,36 @@ export function createUi(panel, monitor) {
     monitor?.(view)
     if (!panel.isDestroyed()) panel.webContents.send('collibr:state', view)
   }
-  return { testHandle, openTest, show, send, avoidMonitor: monitor?.avoid }
+  async function confirmQuickStart({ target, data, order }) {
+    show()
+    const { mode, shortcuts } = data.settings
+    let warning = 'Ввод в тестовую форму.'
+    if (mode === 'real')
+      warning = 'Подтвердите работу в тестовой базе 1С. Статус и сохранение могут провести документ.'
+    const { response } = await dialog.showMessageBox(panel, {
+      type: 'question',
+      message: 'Запустить заявку и включить быстрый запуск?',
+      detail: [
+        warning,
+        target.title,
+        'Клиент ' + order.rows[0].raw + ' · Позиций — ' + (order.rows.length - 1),
+        'Следующие заявки по ' +
+          shortcuts.read +
+          ' запустятся без просмотра, включая автоподбор и замены.',
+      ].join('\n'),
+      buttons: ['Запустить', 'Отмена'],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    return response === 0
+  }
+  return {
+    testHandle,
+    openTest,
+    show,
+    send,
+    readClipboard: () => clipboard.readText(),
+    confirmQuickStart,
+    avoidMonitor: monitor?.avoid,
+  }
 }

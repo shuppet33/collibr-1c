@@ -1,3 +1,4 @@
+import styles from './app.module.css'
 import { command } from './store'
 import { suggestGroup, groupScore } from '../shared/groups'
 
@@ -15,7 +16,7 @@ export function ProductChoice({ row, line, index, products, entry }) {
   }
   return (
     <select
-      className="product-choice"
+      className={styles.productChoice}
       aria-label={'Товар 1С — ' + index}
       value={entry.id}
       onChange={(event) => command('resolve', { index, id: event.target.value, remember: false })}

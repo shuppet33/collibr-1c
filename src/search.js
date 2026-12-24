@@ -45,3 +45,14 @@ export function conflicts(list, toKey) {
   }
   return [...duplicates]
 }
+
+export function filterProductNames(list, query) {
+  const parts = normalize(query)
+    .split(/[^\p{L}\d]+/u)
+    .filter(Boolean)
+  if (!parts.length) return list
+  return list.filter((item) => {
+    const name = normalize(item.name)
+    return parts.every((part) => name.includes(part))
+  })
+}

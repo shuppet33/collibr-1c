@@ -1,3 +1,4 @@
+import { assignAlias, reconcileProducts, removeUnmatched } from './product-aliases.js'
 import { dialog } from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import { catalog } from './schema.js'
@@ -17,7 +18,7 @@ export function createCatalog(session) {
   }
   function status() {
     view.preview = []
-    const unresolved = view.order.rows.find((row) => !row.id)
+    const unresolved = view.order.rows.find((row) => !row.id && !row.emptyGroup)
     if (unresolved) return update('waitingForProduct', unresolved.status + ' — ' + unresolved.raw)
     const lines = productLines(view.order.rows.slice(1), data.products)
     if (lines.some((line) => line.missingId))
@@ -92,9 +93,22 @@ export function createCatalog(session) {
     await replaceRules(active)
     return true
   }
+  async function deleteUnmatched(value) {
+    await change('products', removeUnmatched(data.products, value))
+  }
+  async function linkAlias(value) {
+    await change('products', assignAlias(data.products, value))
+  }
   async function setProductName({ id, name }) {
     const index = data.products.findIndex((entry) => entry.id === id)
     if (index < 0) throw new Error('такого товара нет в базе')
+    const target = data.products.find((item) => item.name && normalize(item.name) === normalize(name))
+    if (target && target.id !== id) {
+      let list = data.products
+      for (const alias of data.products[index].aliases)
+        list = assignAlias(list, { sourceId: id, targetId: target.id, alias })
+      return change('products', list)
+    }
     const products = [...data.products]
     products[index] = { ...products[index], name }
     await save('products', products)
@@ -108,7 +122,7 @@ export function createCatalog(session) {
     if (index === 0) key = 'clients'
     if (index === 0 && row.status === 'такого клиента нет в базе') throw new Error(row.status)
     const entry = data[key].find((record) => record.id === id)
-    const entries = [...data[key]]
+    let entries = [...data[key]]
     if (!entry) throw new Error('Выберите существующую запись')
     let toKey = normalize
     if (index === 0) toKey = clientKey
@@ -126,7 +140,15 @@ export function createCatalog(session) {
         entries[entries.indexOf(entry)] = { ...entry, aliases: [...entry.aliases, row.raw] }
       }
     }
+    if (remember && key === 'products' && entry.name) {
+      for (const source of data.products) {
+        if (source.name) continue
+        const alias = source.aliases.find((term) => normalize(term) === normalize(row.raw))
+        if (alias) entries = assignAlias(entries, { sourceId: source.id, targetId: id, alias })
+      }
+    }
     if (remember) await save(key, entries)
+    delete row.emptyGroup
     row.id = entry.id
     delete row.ruleId
     delete row.day
@@ -160,10 +182,11 @@ export function createCatalog(session) {
     })
     if (!filePaths.length) return
     const names = await readNames(filePaths[0])
-    const { list, added, filled, skipped } = mergeNames(data.products, names)
-    if (!added && !filled) return update('idle', 'Все наименования уже есть в справочнике')
+    const { list, added, filled, skipped, merged } = mergeNames(data.products, names)
+    if (!added && !filled && !merged) return update('idle', 'Все наименования уже есть в справочнике')
     const details = [
       'Новых наименований — ' + added + '. Заполнится пустых полей по совпадению — ' + filled + '.',
+      'Записей MAX с новыми соответствиями 1С — ' + merged + '.',
       'Уже есть или повторяются — ' + skipped + '. Одинаковые названия учитываются один раз.',
       'Существующие названия и склад сохранятся. Выборы в открытой заявке сбросятся.',
       '',
@@ -192,7 +215,21 @@ export function createCatalog(session) {
     if (!filePaths.length) return
     const packet = JSON.parse((await readFile(filePaths[0], 'utf8')).replace(/^\uFEFF/, ''))
     const imported = catalog.parse(packet.data || packet)
-    await change(key, [...data[key], ...imported])
+    let list = [...data[key], ...imported]
+    if (key === 'products') list = reconcileProducts(catalog.parse(list))
+    await change(key, list)
   }
-  return { change, resolve, transfer, status, replacement, stock, setProductName, rule, expire }
+  return {
+    deleteUnmatched,
+    linkAlias,
+    change,
+    resolve,
+    transfer,
+    status,
+    replacement,
+    stock,
+    setProductName,
+    rule,
+    expire,
+  }
 }

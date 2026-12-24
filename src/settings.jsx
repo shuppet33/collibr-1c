@@ -1,10 +1,11 @@
+import styles from './app.module.css'
 import { useState } from 'react'
-import { useAtomValue } from 'jotai'
-import { stateAtom, command } from './store'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { alertAtom, stateAtom, command } from './store'
 import { defaultScenario } from '../shared/scenario'
 
 const labels = {
-  read: 'Буфер',
+  read: 'Быстрый запуск',
   resume: 'Продолжение',
   pause: 'Пауза',
   stop: 'Аварийный стоп',
@@ -19,13 +20,13 @@ const numeric = {
 function Scenario() {
   const { data } = useAtomValue(stateAtom)
   const [text, setText] = useState(() => JSON.stringify(data.scenarios, null, 2))
-  const [error, setError] = useState('')
+  const setError = useSetAtom(alertAtom)
   function save() {
     try {
       setError('')
       command('scenario', JSON.parse(text))
     } catch (error) {
-      setError(error.message)
+      setError('Проверьте JSON сценария. ' + error.message)
     }
   }
   return (
@@ -40,7 +41,6 @@ function Scenario() {
       <button onClick={() => setText(JSON.stringify(defaultScenario, null, 2))}>
         Вставить исходный список
       </button>
-      {error && <p role="alert">{error}</p>}
     </details>
   )
 }
@@ -54,7 +54,7 @@ export function Settings() {
     change('shortcuts', { ...settings.shortcuts, [key]: value })
   }
   return (
-    <fieldset disabled={busy}>
+    <fieldset className={styles.settings} disabled={busy}>
       <label>
         Режим{' '}
         <select value={settings.mode} onChange={(event) => change('mode', event.target.value)}>
@@ -98,7 +98,9 @@ export function Settings() {
           </label>
         </p>
       ))}
-      <button onClick={() => command('settings', settings)}>Сохранить настройки</button>
+      <button className={styles.primary} onClick={() => command('settings', settings)}>
+        Сохранить настройки
+      </button>
       <Scenario />
     </fieldset>
   )

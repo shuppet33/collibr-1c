@@ -63,41 +63,27 @@ rows.addEventListener('keydown', (event) => {
     transition('Добавление')
   }
 })
-action('add', 'Добавление', 'Добавление', () => appendRow('', true))
-
-rows.addEventListener('focusin', (event) => {
-  if (state !== 'Добавление' && state !== 'Ввод') return
-  if (
-    !event.target.readOnly &&
-    !event.target.value &&
-    accepted === rows.rows.length - 1 &&
-    event.target.closest('tr').sectionRowIndex === accepted
-  ) {
-    transition('Последняя строка пуста')
-  }
-})
+field('add').onclick = () => {
+  if (state === 'Последняя строка пуста') {
+    rows.rows[accepted].querySelector('input').readOnly = true
+    accepted++
+  } else if (state !== 'Добавление' && state !== 'Заполнено') return
+  appendRow('', true)
+  rows.rows[accepted].querySelector('input').focus()
+  transition('Последняя строка пуста')
+}
 rows.addEventListener('input', () => {
   if (state === 'Последняя строка пуста') transition('Ввод')
 })
 rows.addEventListener('keydown', (event) => {
-  if (!['Enter', 'ArrowDown'].includes(event.key)) return
+  if (event.key !== 'Enter') return
   event.preventDefault()
   const input = event.target
   const index = input.closest('tr').sectionRowIndex
-  if (event.key === 'ArrowDown') {
-    if (!input.readOnly && index === accepted && !input.value && index + 1 < rows.rows.length) {
-      input.readOnly = true
-      accepted++
-      transition('Ввод')
-    }
-    if (state === 'Ввод' && index + 1 === accepted) rows.rows[accepted].querySelector('input').focus()
-    return
-  }
   if (input.readOnly || index !== accepted || !input.value.trim()) return
   input.readOnly = true
   accepted++
-  if (accepted === rows.rows.length) return transition('Заполнено')
-  transition('Ввод')
+  transition('Заполнено')
 })
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey && event.code === 'KeyS') {

@@ -1,3 +1,4 @@
+import styles from './app.module.css'
 import { useAtom, useAtomValue } from 'jotai'
 import { Resolve } from './resolve'
 import { stateAtom, textAtom, command, start, editingRowAtom, ruleDraftAtom } from './store'
@@ -17,12 +18,12 @@ function Position({ row, index, line, editing, setEditing }) {
       <td>{index || 'Клиент'}</td>
       <td>{row.source || row.raw}</td>
       <td>{index > 0 && entry && <Stock product={entry} />}</td>
-      <td className={((!entry || line?.missingId || row.percent < 90) && 'warning') || ''}>
+      <td className={((!entry || line?.missingId || row.percent < 90) && styles.warning) || ''}>
         {line?.status || row.status}
         {row.percent && (
           <strong title="Сходство текста с названием или группой"> · {row.percent}%</strong>
         )}
-        {index > 0 && entry && (
+        {index > 0 && (entry || row.emptyGroup) && (
           <>
             <button onClick={() => setEditing(!editing && index)}>
               {(editing && 'Отмена') || 'Изменить'}
@@ -32,7 +33,7 @@ function Position({ row, index, line, editing, setEditing }) {
         )}
       </td>
       <td>
-        {(!entry || editing) && (
+        {((!entry && !row.emptyGroup) || editing) && (
           <Resolve row={row} index={index} list={list} done={() => setEditing(false)} />
         )}
         {entry && !index && entry.name}
@@ -98,7 +99,7 @@ export function Home() {
         <Rules />
         <label>
           <input type="checkbox" checked={waiting} onChange={() => command('waiting', !waiting)} />
-          Ожидать заявку по {data.settings.shortcuts.read}
+          Быстрый запуск по {data.settings.shortcuts.read} без просмотра
         </label>
         <textarea
           rows="5"
@@ -107,13 +108,11 @@ export function Home() {
           onChange={(event) => setText(event.target.value)}
         />
         <button onClick={() => command('parse', text)}>Разобрать</button>
-        <button disabled={!waiting} onClick={() => command('read')}>
-          Из буфера
-        </button>
+        <button onClick={() => command('read')}>Из буфера</button>
         <button disabled={!ready} onClick={() => start(true)}>
           Показать план
         </button>
-        <button disabled={!ready} onClick={() => start()}>
+        <button className={styles.primary} disabled={!ready} onClick={() => start()}>
           {(order?.duplicate && 'Запустить заново') || 'Запустить обработку'}
         </button>
         {parsed && (

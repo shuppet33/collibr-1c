@@ -1,4 +1,3 @@
-import { clipboard } from 'electron'
 import { z } from 'zod'
 import { createCalibration } from './calibration.js'
 import { createCatalog } from './catalog.js'
@@ -7,6 +6,16 @@ import { id, label, catalog, settings, schemas } from './schema.js'
 import { matchOrder } from './orders.js'
 import { registerShortcuts } from './shortcuts.js'
 import { localDay } from '../shared/groups.js'
+
+z.config(z.locales.ru())
+
+function validationMessage(issue) {
+  if (issue.path.at(-1) === 'id') return 'Выберите существующую запись из справочника.'
+  if (issue.path[0] === 'shortcuts') return 'Проверьте сочетание клавиш в настройках.'
+  const field = issue.path.join('.')
+  if (!field) return issue.message
+  return 'Проверьте поле «' + field + '». ' + issue.message
+}
 
 const catalogKey = z.enum(['products', 'clients'])
 const orderText = z.string().max(50000)
@@ -35,6 +44,8 @@ export function createSession(storage, ui) {
   }
   let shortcuts
   let pending = false
+  let quickApproval
+  let stopped = false
   function update(state, message) {
     view.state = state
     view.message = message
@@ -59,6 +70,33 @@ export function createSession(storage, ui) {
     shortcuts = registerShortcuts(data.settings.shortcuts, (action) => dispatch(action, undefined, true))
     view.conflicts = shortcuts.conflicts
   }
+  async function quickStart() {
+    if (!view.waiting || stopped) return
+    const source = await ui.readClipboard()
+    if (stopped) return
+    parse(source)
+    const { mode, active } = data.settings
+    if (view.state === 'waitingForProduct') return ui.show()
+    if (mode === 'dry') {
+      runner.start({ preview: true })
+      return ui.show()
+    }
+    if (view.order.duplicate)
+      throw new Error('Заявка уже запускалась. Проверьте копию перед ручным повтором.')
+    if (!view.target || !active) throw new Error('Выберите окно и профиль в «Калибровке»')
+    const profile = data.profiles.find((item) => item.id === active)
+    const approved =
+      quickApproval?.target === view.target &&
+      quickApproval.profile === profile &&
+      quickApproval.mode === mode
+    if (!approved) {
+      const accepted = await ui.confirmQuickStart(view)
+      if (stopped || !accepted) return update('cancelled', 'Быстрый запуск отменён')
+    }
+    runner.start({ preview: false, repeat: false, real: mode === 'real' })
+    ui.send({ ...view, quickStarted: true })
+    quickApproval = { target: view.target, profile, mode }
+  }
   const actions = {
     snapshot: () => {},
     async openTest() {
@@ -75,9 +113,8 @@ export function createSession(storage, ui) {
     rule: (value) => entries.rule(ruleCommand.parse(value)),
     expire: () => {},
     async read() {
-      if (!view.waiting) return
       ui.show()
-      parse(await clipboard.readText())
+      parse(await ui.readClipboard())
     },
     waiting: (value) => {
       view.waiting = z.boolean().parse(value)
@@ -93,6 +130,10 @@ export function createSession(storage, ui) {
           })
           .parse(value),
       ),
+    deleteUnmatched: (value) =>
+      entries.deleteUnmatched(z.strictObject({ sourceId: id, alias: label }).parse(value)),
+    linkAlias: (value) =>
+      entries.linkAlias(z.strictObject({ sourceId: id, targetId: id, alias: label }).parse(value)),
     setProductName: (value) => entries.setProductName(z.object({ id, name: label }).parse(value)),
     resolve: (value) =>
       entries.resolve(
@@ -109,6 +150,7 @@ export function createSession(storage, ui) {
       entries.transfer(catalogKey.parse(key), z.enum(['import', 'export', 'names']).parse(action)),
     async settings(value) {
       const parsed = settings.parse(value)
+      if (parsed.mode !== data.settings.mode) quickApproval = null
       await save('settings', { ...parsed, active: data.settings.active })
       bind()
       update('idle', 'Настройки сохранены')
@@ -125,6 +167,7 @@ export function createSession(storage, ui) {
   async function dispatch(action, value, global = false) {
     try {
       if (action === 'cancel' || action === 'stop') {
+        stopped = true
         runner.cancel()
         calibration.cancel()
         return
@@ -134,26 +177,31 @@ export function createSession(storage, ui) {
       if (action === 'resume') return runner.resume(!global)
       if (action === 'confirmExit') return runner.confirmExit(!global)
       if (action === 'snapshot') return view
+      if (global && action === 'read' && (pending || view.busy)) return
       if (pending || view.busy) throw new Error('Завершите текущую операцию')
       pending = true
+      stopped = false
       try {
         if ((await entries.expire()) && action === 'start')
           throw new Error('Дневные правила изменились. Проверьте заявку перед запуском.')
         if (!Object.hasOwn(actions, action)) throw new Error('Неизвестная команда')
-        await actions[action](value)
+        if (global && action === 'read') await quickStart()
+        else await actions[action](value)
         ui.send(view)
       } finally {
         pending = false
       }
     } catch (error) {
       let message = error.message
-      if (error instanceof z.ZodError)
-        message = 'Проверьте данные — ' + error.issues[0].path.join('.') + ' ' + error.issues[0].message
+      if (error instanceof z.ZodError) message = validationMessage(error.issues[0])
       if (view.busy) {
         if (action === 'resume' && view.gate === 'copy') view.message = message
         view.log.unshift(message)
-        ui.send(view)
-      } else update('error', message)
+        ui.send({ ...view, errorNotice: message })
+      } else {
+        update('error', message)
+        if (global && action === 'read') ui.show()
+      }
       return { error: message }
     }
   }
@@ -167,6 +215,7 @@ export function createSession(storage, ui) {
     view,
     dispatch,
     dispose() {
+      stopped = true
       clearInterval(tick)
       shortcuts.dispose()
       runner.cancel()

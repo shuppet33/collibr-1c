@@ -1,7 +1,7 @@
 import { atom, getDefaultStore } from 'jotai'
 
 export const stateAtom = atom(null)
-export const tabAtom = atom('Обработка заявки')
+export const tabAtom = atom('Быстрый запуск')
 export const textAtom = atom('')
 export const editingRowAtom = atom(false)
 export const ruleDraftAtom = atom(null)
@@ -12,6 +12,15 @@ export function connect() {
   function receive(state) {
     const previous = store.get(stateAtom)
     if (!previous && !state.data.profiles.length) store.set(tabAtom, 'Калибровка')
+    if (
+      state.state === 'error' &&
+      (previous?.state !== 'error' ||
+        previous.message !== state.message ||
+        previous.log[0] !== state.log[0])
+    )
+      store.set(alertAtom, state.message)
+    if (state.errorNotice) store.set(alertAtom, state.errorNotice)
+    if (state.quickStarted) store.set(tabAtom, 'Быстрый запуск')
     if (state.state === 'parsing') {
       store.set(ruleDraftAtom, null)
       store.set(editingRowAtom, false)

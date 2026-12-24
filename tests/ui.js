@@ -51,27 +51,34 @@ async function check() {
     console.log('PASS 5 tabs')
     const text = await panel.webContents.executeJavaScript('document.body.innerText')
     assert.match(text, /Мастер калибровки/)
-    await panel.webContents.executeJavaScript("document.querySelector('nav button').click()")
+    await panel.webContents.executeJavaScript("document.querySelectorAll('nav button')[1].click()")
     await sleep(180)
     const order = await panel.webContents.executeJavaScript(
       "document.querySelector('textarea')?.placeholder",
     )
     assert.match(order, /ШЕР/)
     for (const [index, expected] of [
-      [2, 'Экспорт JSON'],
-      [3, 'Псевдонимы'],
+      [0, 'Запускать заявку из буфера'],
+      [3, 'Экспорт JSON'],
+      [1, 'Разобрать'],
       [4, 'Глобальные клавиши'],
-      [1, 'Мастер калибровки'],
+      [2, 'Мастер калибровки'],
     ]) {
       await panel.webContents.executeJavaScript(
         `document.querySelectorAll('nav button')[${index}].click()`,
       )
       await sleep(100)
+      const help = await panel.webContents.executeJavaScript(
+        "(()=>{const icon=document.querySelector('summary[aria-label]'); icon.click(); return icon.parentElement.open && icon.nextElementSibling.innerText})()",
+      )
+      assert.ok(help.length > 30)
       const body = await panel.webContents.executeJavaScript('document.body.innerText')
       assert.ok(body.includes(expected), expected)
       assert.doesNotMatch(body, /Добавить клиента|Добавить товар|Создать карточку/)
     }
     console.log('PASS preload, calibration and order screen')
+    await checkDatabase(panel)
+    await checkUnmatched(panel)
     await checkAvailability(panel)
     await checkUnknowns(panel)
     await checkNames(panel)
@@ -96,7 +103,16 @@ async function checkUnknowns(panel) {
   assert.match(text, /такого товара нет в базе/)
   assert.equal(await run("document.querySelectorAll('tbody input[name=name]').length"), 0)
   const invalid = await run("window.collibr.resolve({index:1,name:'Новая карточка',remember:true})")
-  assert.ok(invalid.error)
+  assert.match(invalid.error, /справочника/)
+  await sleep(120)
+  const warning = await run("document.querySelector('aside[role=alert]').innerText")
+  assert.ok(warning.includes('Ошибка — ' + invalid.error))
+  assert.ok(
+    await run("Math.abs(document.querySelector('aside').getBoundingClientRect().bottom-innerHeight)<2"),
+  )
+  await run("document.querySelector('aside button').click()")
+  await sleep(100)
+  assert.equal(await run("!!document.querySelector('aside')"), false)
   await run("window.collibr.parse('ШЕР\\nБананы 1 кг')")
   await sleep(200)
   assert.match(await run('document.body.innerText'), /Укажите наименование в 1С/)
@@ -121,14 +137,14 @@ async function checkNames(panel) {
   } finally {
     Object.assign(dialog, { showOpenDialog, showMessageBox })
   }
-  const parse = "window.collibr.parse('ШЕР\\nГруша 4 кг\\nЗЕЛ Лук')"
+  const parse = "window.collibr.parse('ШЕР\\nГруша конф 4 кг\\nЗЕЛ Лук')"
   await run(parse)
   await sleep(200)
-  const selector = "document.querySelector('.product-choice')"
+  const selector = "document.querySelector('select[aria-label^=Товар]')"
   const blocked =
     "[...document.querySelectorAll('button')].find(b=>b.textContent==='Показать план').disabled"
   assert.equal(await run(blocked), false)
-  assert.match(await run("document.querySelector('fieldset tbody').innerText"), /Груша 4 кг/)
+  assert.match(await run("document.querySelector('fieldset tbody').innerText"), /Груша конф 4 кг/)
   assert.equal(await run(selector + '.options.length'), 2)
   assert.match(await run(selector + '.selectedOptions[0].textContent'), /Груша .*%/)
   const initial = await run(selector + '.value')
@@ -140,7 +156,7 @@ async function checkNames(panel) {
   assert.equal(await run(blocked), false)
   assert.match(
     await run(
-      "document.querySelector('fieldset tbody tr:last-child .product-choice').selectedOptions[0].textContent",
+      "document.querySelector('fieldset tbody tr:last-child select[aria-label^=Товар]').selectedOptions[0].textContent",
     ),
     /^Лук зеленый · \d+%$/,
   )
@@ -158,7 +174,7 @@ async function checkRules(panel) {
   )
   await run(parse)
   await sleep(200)
-  const root = "document.querySelector('select.product-choice')"
+  const root = "document.querySelector('select[aria-label^=Товар]')"
   assert.equal(await run(root + '.options.length'), 3)
   await run(
     "[...document.querySelectorAll('tbody button')].find(button=>button.textContent==='Правило для группы').click()",
@@ -169,7 +185,7 @@ async function checkRules(panel) {
     "(()=>{const select=document.querySelector('select[name=targetId]');select.value='2';select.dispatchEvent(new Event('change',{bubbles:true}))})()",
   )
   await sleep(100)
-  await run("document.querySelector('.rule-form').requestSubmit()")
+  await run("document.querySelector('form:has(input[name=group])').requestSubmit()")
   await sleep(300)
   const state = await run('window.collibr.snapshot()')
   assert.equal(state.data.rules.length, 1)
@@ -182,7 +198,7 @@ async function checkRules(panel) {
   await run("window.collibr.rule({action:'remove',id:'" + state.data.rules[0].id + "'})")
   await sleep(150)
   assert.equal(await run(root + '.value'), '1')
-  assert.equal(await run("document.querySelectorAll('.product-choice').length"), 4)
+  assert.equal(await run("document.querySelectorAll('select[aria-label^=Товар]').length"), 4)
   console.log('PASS group rule from order, exact override, reparse and restoring dropdowns')
 }
 check()
@@ -191,3 +207,96 @@ check()
     console.error(error)
     app.exit(1)
   })
+
+async function checkDatabase(panel) {
+  const run = (script) => panel.webContents.executeJavaScript(script)
+  await run("document.querySelectorAll('nav button')[3].click()")
+  await sleep(120)
+  await run("document.querySelector('[aria-label=Справочник] button:last-child').click()")
+  await sleep(100)
+  assert.match(await run("document.querySelector('thead').innerText"), /Код клиента/)
+  await run("document.querySelector('[aria-label=Справочник] button:first-child').click()")
+  await run(
+    "window.collibr.catalog({key:'products',list:Array.from({length:80},(_,i)=>({id:String(i),name:'Позиция '+i,aliases:[]}))})",
+  )
+  await sleep(250)
+  for (const save of [false, true]) {
+    await run(
+      "(()=>{const btn=document.querySelector('tbody tr:last-child td:last-child button');btn.scrollIntoView();btn.click()})()",
+    )
+    await sleep(180)
+    assert.equal(await run('document.activeElement.name'), 'aliases')
+    assert.ok(
+      await run(
+        "Math.abs(document.querySelector('form').getBoundingClientRect().top-document.querySelector('main').getBoundingClientRect().top)<24",
+      ),
+    )
+    if (save)
+      await run("document.activeElement.value='Вариант';document.activeElement.form.requestSubmit()")
+    else await run("document.querySelector('form button[type=button]').click()")
+    await sleep(300)
+    assert.ok(
+      await run(
+        "document.activeElement.closest('tr')===document.querySelector('tbody tr:last-child') && document.activeElement.getBoundingClientRect().top<innerHeight",
+      ),
+    )
+  }
+  assert.match(await run("document.querySelector('tbody tr:last-child').innerText"), /Вариант/)
+  console.log('PASS database, editor focus, scrolling, cancel and save')
+}
+
+async function checkUnmatched(panel) {
+  const run = (script) => panel.webContents.executeJavaScript(script)
+  await run(
+    "window.collibr.catalog({key:'products',list:[{id:'oval',name:'Авокадо /овальный/',aliases:[]},{id:'round',name:'Авокадо /круглый/',aliases:[]},{id:'max',name:'',aliases:['Авокадо','Авокадо мягкий']}]})",
+  )
+  await sleep(150)
+  assert.equal(await run("document.querySelectorAll('tbody tr').length"), 2)
+  await run("document.querySelector('[aria-label=Товары] button:last-child').click()")
+  await sleep(120)
+  assert.equal(await run("document.querySelectorAll('tbody tr').length"), 1)
+  assert.equal(await run("document.querySelectorAll('tbody tr button').length"), 2)
+  await run("document.querySelector('tbody button').click()")
+  await sleep(120)
+  const open = "document.querySelector('form button[popovertarget]').click()"
+  const options = "document.querySelectorAll(':popover-open [role=option]')"
+  await run(open)
+  await sleep(150)
+  assert.ok(await run("document.activeElement.matches(':popover-open input')"))
+  assert.equal(await run(options + '.length'), 2)
+  await panel.webContents.insertText('неттакого')
+  await sleep(100)
+  assert.equal(await run(options + '.length'), 0)
+  assert.ok(await run("document.querySelector(':popover-open').innerText.includes('Ничего не найдено')"))
+  await run('document.activeElement.select()')
+  await panel.webContents.insertText('ОВАЛ авок')
+  await sleep(100)
+  assert.equal(await run(options + '.length'), 1)
+  assert.equal(await run(options + '[0].innerText'), 'Авокадо /овальный/')
+  await run(options + '[0].click()')
+  await sleep(120)
+  assert.ok(await run("!document.querySelector(':popover-open')"))
+  assert.equal(
+    await run("document.querySelector('form button[popovertarget]').innerText"),
+    'Авокадо /овальный/',
+  )
+  await run("document.querySelector('form').requestSubmit()")
+  await sleep(200)
+  assert.equal(await run("document.querySelectorAll('tbody tr').length"), 1)
+  const state = await run('window.collibr.snapshot()')
+  assert.deepEqual(state.data.products[0].aliases, ['Авокадо'])
+  assert.deepEqual(state.data.products[2].aliases, ['Авокадо мягкий'])
+  await run("document.querySelector('tbody button').click()")
+  await sleep(100)
+  const remove =
+    "[...document.querySelectorAll('form button')].find(b=>b.textContent==='Удалить несовпадение').click()"
+  await run('window.confirm=()=>false;' + remove)
+  await sleep(100)
+  assert.equal(await run("document.querySelectorAll('tbody tr').length"), 1)
+  await run('window.confirm=()=>true;' + remove + ';delete window.confirm')
+  await sleep(180)
+  const after = await run('window.collibr.snapshot()')
+  assert.deepEqual(after.data.products, state.data.products.slice(0, 2))
+  assert.equal(await run("document.querySelectorAll('tbody tr').length"), 0)
+  console.log('PASS searchable 1C picker, delete cancellation and removing only the unmatched name')
+}

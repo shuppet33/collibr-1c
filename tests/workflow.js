@@ -155,7 +155,31 @@ async function run() {
     await command('start', options)
     assert.equal(view.preview.filter((step) => step.includes('Оставить номенклатуру пустой')).length, 2)
     assert.ok(view.preview.length > 20)
-    await command('start', { ...options, preview: false })
+    const source = view.order.source.replace('ОГУР КОЛ', 'Огурцы')
+    await command('catalog', {
+      key: 'products',
+      list: [...view.data.products, { id: 'generic', name: '', aliases: ['Огурцы'] }],
+    })
+    await command('deleteUnmatched', { sourceId: 'generic', alias: 'Огурцы' })
+    let confirmations = 0
+    ui.readClipboard = () => source
+    ui.confirmQuickStart = () => ++confirmations > 1
+    const quick = () => dispatch('read', undefined, true)
+    await command('waiting', false)
+    await quick()
+    assert.equal(confirmations, 0)
+    await command('waiting', true)
+    await command('read')
+    assert.equal(confirmations, 0)
+    assert.equal(view.order.rows[1].emptyGroup, true)
+    assert.equal(view.busy, false)
+    await quick()
+    assert.equal(view.state, 'cancelled')
+    assert.equal(view.busy, false)
+    form.focus()
+    await quick()
+    assert.equal(confirmations, 2)
+    assert.equal(view.busy, true, view.message)
     await until(() => view.current.startsWith('1/'), view)
     guard()
     const f9 = 120
@@ -165,7 +189,15 @@ async function run() {
     assert.ok(view.order.duplicate)
     assert.equal(view.data.history[0].last, '')
     console.log('PASS F9 before first click')
-    await command('start', { ...options, preview: false, repeat: true })
+    const duplicate = await quick()
+    assert.match(duplicate.error, /уже запускалась/)
+    assert.equal(view.busy, false)
+    ui.readClipboard = () => source.replace('Бнаан', 'Банан')
+    form.focus()
+    await quick()
+    assert.equal(confirmations, 2)
+    assert.equal(view.busy, true, view.message)
+    console.log('PASS quick start, cancel, duplicate protection and next order')
     await until(() => view.state === 'waitingForDocument', view)
     assert.equal(view.gate, 'copy')
     assert.match(form.getTitle(), /• Поиск выполнен$/)
@@ -192,12 +224,15 @@ async function run() {
       0,
     )
     console.log('PASS Ctrl+A, Delete cleared old rows')
-    await until(() => view.current.includes('Номенклатура'), view)
-    const blankRows = await form.webContents.executeJavaScript(
+    await until(
+      () => view.current.includes('Строка 3/8') && view.current.includes('Добавить строку'),
+      view,
+    )
+    const firstRows = await form.webContents.executeJavaScript(
       "[...document.querySelectorAll('tbody input')].map(input=>input.value)",
     )
-    assert.deepEqual(blankRows, Array(8).fill(''))
-    console.log('PASS 8 empty rows before input')
+    assert.deepEqual(firstRows, ['', products[1]])
+    console.log('PASS rows added and filled one by one')
     await until(() => view.state === 'waitingForConfirmation' && view.message.includes('Сверьте'), view)
     const result = await form.webContents.executeJavaScript(`({
  client:document.querySelector('#client').value,

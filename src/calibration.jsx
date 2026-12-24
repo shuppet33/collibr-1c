@@ -1,3 +1,4 @@
+import styles from './app.module.css'
 import { useAtomValue } from 'jotai'
 import { useState } from 'react'
 import { stateAtom, command } from './store'
@@ -46,7 +47,9 @@ export function Calibration() {
         1. Откройте тестовую форму или выберите уже открытое окно 1С. Записывайте только в безопасной
         тестовой базе.
       </p>
-      <button onClick={() => command('openTest')}>Открыть тестовую форму</button>
+      <button className={styles.primary} onClick={() => command('openTest')}>
+        Открыть тестовую форму
+      </button>
       <button onClick={() => command('windows')}>Обновить окна</button>
       <select
         value={target?.id || ''}

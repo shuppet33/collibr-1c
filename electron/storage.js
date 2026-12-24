@@ -1,3 +1,4 @@
+import { reconcileProducts } from './product-aliases.js'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -34,7 +35,12 @@ export async function openStorage(folder) {
     try {
       const packet = JSON.parse(await readFile(file, 'utf8'))
       if (packet.version !== 1) throw new Error('Неизвестная версия файла')
-      const value = migrate(key, packet.data)
+      let value = migrate(key, packet.data)
+      if (key === 'products') {
+        const checked = validate(key, value)
+        const merged = reconcileProducts(checked)
+        if (merged !== checked) value = merged
+      }
       if (value !== packet.data) {
         validate(key, value)
         await writeFile(file + '.' + randomUUID() + '.bak', JSON.stringify(packet, null, 2), {

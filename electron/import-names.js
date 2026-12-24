@@ -1,3 +1,4 @@
+import { reconcileProducts } from './product-aliases.js'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -92,5 +93,12 @@ export function mergeNames(products, names) {
     filled++
   }
   for (const name of unique.values()) list.push({ id: randomUUID(), name, aliases: [] })
-  return { list, added: unique.size, filled, skipped: names.length - unique.size - filled }
+  const merged = reconcileProducts(list)
+  return {
+    list: merged,
+    merged: list.filter((item) => !item.name && !merged.includes(item)).length,
+    added: unique.size,
+    filled,
+    skipped: names.length - unique.size - filled,
+  }
 }

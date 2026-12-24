@@ -55,7 +55,7 @@ test('Confident abbreviations, reordered tokens and typos resolve to verbatim 1C
   assert.equal(order.rows[1].source, 'зЕл. ЛуК 1 кг')
   assert.equal(productOptions(data.products, 'дл огур', [])[0].name, 'Огурцы длинные')
 })
-test('Closest names and packaging are preselected, an unknown row still blocks input', () => {
+test('Packaging is preselected but ambiguous MAX names need a manual choice', () => {
   const data = catalog([
     'Товар',
     'Товар 2,5 кг',
@@ -70,8 +70,8 @@ test('Closest names and packaging are preselected, an unknown row still blocks i
   assert.equal(item.id, data.products[2].id)
   assert.equal(item.suggestions[0], data.products[2].id)
   assert.ok(item.suggestions.includes(data.products[1].id))
-  assert.equal(pear.id, pear.suggestions[0])
-  assert.ok(pear.percent > 0 && pear.percent < 100)
+  assert.equal(pear.id, undefined)
+  assert.equal(pear.status, 'Выберите вариант 1С')
   assert.equal(pear.suggestions.length, 2)
   assert.equal(mini.id, data.products[3].id)
   assert.equal(unknown.status, 'такого товара нет в базе')

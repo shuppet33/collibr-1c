@@ -1,3 +1,5 @@
+import { emptyRow } from '../shared/product-lines.js'
+import { removeUnmatched } from '../electron/product-aliases.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -75,7 +77,7 @@ test('Scope updates and midnight are based on the local calendar and survive res
   order.rows[1].day = '2000-01-01'
   assert.throws(() => resolveNames(order, data), /истёк/)
 })
-test('Specific rules have priority, stock handling stays in force and removing rules restores search', () => {
+test('Specific rules have priority, stock handling stays in force and removing a rule leaves the generic row blank', () => {
   const data = setup()
   save(data, 'Груша', '7')
   save(data, 'Груша Аббат', '8')
@@ -90,9 +92,9 @@ test('Specific rules have priority, stock handling stays in force and removing r
   assert.throws(() => save(data, 'Груша', 'bad'), /1С/)
   assert.equal(typeof resolveNames(matchOrder(source, data), data)[1], 'symbol')
   data.rules = []
-  const nearest = matchOrder(source, data).rows[2]
-  assert.equal(nearest.id, nearest.suggestions[0])
-  assert.equal(nearest.status, 'Автоподбор')
+  const order = matchOrder(source, data)
+  assert.equal(order.rows[2].emptyGroup, true)
+  assert.equal(resolveNames(order, data)[2], emptyRow)
 })
 test('Noisy group prefixes, any letter and swaps select the correct active rule', () => {
   const data = setup()
@@ -109,4 +111,28 @@ test('Noisy group prefixes, any letter and swaps select the correct active rule'
   assert.equal(match('акблажан').id, '2')
   assert.equal(match('труша').id, '7')
   assert.equal(match('ароматизатор'), null)
+})
+
+test('Removing one unmatched name preserves siblings and group positions until a rule or alias exists', () => {
+  const data = setup()
+  data.products.push({ id: 'pending', name: '', aliases: ['Груша', 'Груша спелая'] })
+  const input = { sourceId: 'pending', alias: 'Груша' }
+  data.products = removeUnmatched(data.products, input)
+  assert.deepEqual(data.products.at(-1).aliases, ['Груша спелая'])
+  assert.throws(() => removeUnmatched(data.products, input))
+  assert.throws(() => removeUnmatched(data.products, { sourceId: '7', alias: 'Груша' }))
+  const source = 'ШЕР\nГруша 2 кг\nГруша Аббат\nГруша'
+  assert.deepEqual(resolveNames(matchOrder(source, data), data), [
+    'ШЕР',
+    emptyRow,
+    'Груша Аббат',
+    emptyRow,
+  ])
+  save(data, 'Груша', '7')
+  assert.equal(resolveNames(matchOrder(source, data), data)[1], 'Груша Конференция')
+  data.rules = []
+  data.products[8].aliases.push('Груша')
+  data.products = [...data.products]
+  assert.equal(resolveNames(matchOrder(source, data), data)[1], 'Груша Аббат')
+  assert.throws(() => resolveNames(matchOrder('ШЕР\nНеизвестный', data), data))
 })

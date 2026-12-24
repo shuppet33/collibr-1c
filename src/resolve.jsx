@@ -1,3 +1,4 @@
+import styles from './app.module.css'
 import { useState } from 'react'
 import { command } from './store'
 import { productOptions, searchCatalog } from './search'
@@ -19,7 +20,7 @@ export function Resolve({ row, index, list, done }) {
     if (await command('resolve', { index, id, remember })) done()
   }
   return (
-    <div className="resolve">
+    <div className={styles.resolve}>
       <b>{row.source || row.raw}</b>
       <select
         aria-label={'Варианты 1С — ' + index}

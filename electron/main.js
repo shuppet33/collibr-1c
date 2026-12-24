@@ -32,6 +32,8 @@ async function start() {
     'waiting',
     'resolve',
     'rule',
+    'deleteUnmatched',
+    'linkAlias',
     'setProductName',
     'replacement',
     'stock',
