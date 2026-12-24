@@ -7,9 +7,12 @@ export const pointNames = {
   firstRow: 'Номенклатура — первая строка',
   add: 'Добавить строку',
 }
+
 export const mouseTypes = ['click', 'rightClick', 'doubleClick', 'moveMouse']
 export const allowedKeys = ['Enter', 'Tab', 'Backspace', 'Down', 'Up', 'Shift+Tab', 'Insert', 'F4']
+
 const click = (point) => ({ type: 'click', point })
+
 export const defaultScenario = [
   click('client'),
   { type: 'clearField' },
@@ -29,15 +32,13 @@ export const defaultScenario = [
   click('firstRow'),
   { type: 'hotkey', value: 'Ctrl+A' },
   { type: 'hotkey', value: 'Delete' },
-  { type: 'repeat', steps: [click('add')] },
-  click('firstRow'),
   {
     type: 'repeat',
     steps: [
+      click('add'),
       { type: 'typeText', value: '{productName}' },
       { type: 'hotkey', value: 'Enter' },
     ],
-    between: 'Down',
   },
   {
     type: 'verify',
@@ -52,6 +53,7 @@ export const defaultScenario = [
   },
   { type: 'hotkey', value: 'Escape' },
 ]
+
 const actions = {
   leaveBlank: 'Оставить номенклатуру пустой',
   click: 'Нажать',
@@ -66,18 +68,29 @@ const actions = {
   wait: 'Пауза, мс',
   waitForWindow: 'Ожидание окна',
 }
+
 export function describe(step) {
   let row = ''
+
   if (step.productIndex) row = 'Строка ' + step.productIndex + '/' + step.productsCount + ' ·'
+
   return [row, actions[step.type], pointNames[step.point] || step.point, step.value]
     .filter(Boolean)
     .join(' ')
 }
+
 export function pointsFor(steps) {
   const result = new Set()
+
   for (const step of steps) {
     if (step.point) result.add(step.point)
-    if (step.steps) for (const child of step.steps) if (child.point) result.add(child.point)
+
+    if (step.steps) {
+      for (const child of step.steps) {
+        if (child.point) result.add(child.point)
+      }
+    }
   }
+
   return [...result]
 }
