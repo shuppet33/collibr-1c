@@ -91,9 +91,9 @@ export function createRunner(session, avoidMonitor) {
     view.preview = []
     view.last = ''
     view.current = ''
-    job = createExecutor(report)
     const statusPoint = plan.find((step) => step.point === 'status').location
     driver = createDriver(target, data.settings, statusPoint, products.at(-1) === emptyRow, avoidMonitor)
+    job = createExecutor(report, driver.mouse)
     update('running', 'Переключение на целевое окно')
     void execute(plan, {
       client,

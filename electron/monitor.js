@@ -2,7 +2,7 @@ import { ipcMain, screen } from 'electron'
 import path from 'node:path'
 import { createWindow } from './windows.js'
 
-export async function createMonitor(confirmExit) {
+export async function createMonitor(confirmExit, resumePaused) {
   const area = screen.getPrimaryDisplay().workArea
   const width = 360
   const height = 172
@@ -23,6 +23,12 @@ export async function createMonitor(confirmExit) {
     if (event.sender === monitor.webContents && event.senderFrame === monitor.webContents.mainFrame)
       confirmExit()
   }
+  function resume(event) {
+    if (event.sender === monitor.webContents && event.senderFrame === monitor.webContents.mainFrame)
+      resumePaused?.()
+  }
+  ipcMain.on('monitor:resume-paused', resume)
+  monitor.on('closed', () => ipcMain.off('monitor:resume-paused', resume))
   ipcMain.on('monitor:confirm-exit', confirm)
   monitor.on('closed', () => ipcMain.off('monitor:confirm-exit', confirm))
   function show(view) {
@@ -35,7 +41,13 @@ export async function createMonitor(confirmExit) {
     let keys = 'Стоп F9 · Пауза ' + pause + ' · Далее ' + resume
     if (view.gate === 'copy') keys = 'Стоп F9 · В открытой копии — ' + resume
     if (view.gate === 'exit') keys = 'Оставить открытым — F9'
-    monitor.webContents.send('progress', view.message, keys, view.gate === 'exit')
+    monitor.webContents.send(
+      'progress',
+      view.message,
+      keys,
+      view.gate === 'exit',
+      view.state === 'paused',
+    )
     if (!monitor.isVisible()) monitor.showInactive()
   }
   show.avoid = (position) => {

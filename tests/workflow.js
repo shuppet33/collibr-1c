@@ -36,7 +36,15 @@ async function run() {
   const folder = await mkdtemp(path.join(tmpdir(), 'collibr-flow-'))
   const storage = await openStorage(folder)
   const panel = createWindow({ width: 500, height: 350 })
-  const ui = createUi(panel, await createMonitor(() => session.dispatch('confirmExit')))
+  const ui = createUi(
+    panel,
+    await createMonitor(
+      () => session.dispatch('confirmExit'),
+      () => {
+        if (session.view.state === 'paused') return session.dispatch('resume')
+      },
+    ),
+  )
   const session = createSession(storage, ui)
   const { view, dispatch } = session
   const command = async (name, value) => {
@@ -61,7 +69,7 @@ async function run() {
     }
     await command('createProfile', 'Test')
     assert.equal(view.data.settings.delay, 1200)
-    await command('settings', { ...view.data.settings, delay: 500 })
+    await command('settings', { ...view.data.settings, delay: 500, speed: 55 })
     console.log('Test', target.width, target.height, target.dpi, 'conflicts', view.conflicts)
     function resume() {
       guard()
@@ -198,6 +206,39 @@ async function run() {
     assert.equal(confirmations, 2)
     assert.equal(view.busy, true, view.message)
     console.log('PASS quick start, cancel, duplicate protection and next order')
+    await until(() => view.current.startsWith('1/'), view)
+    await sleep(120)
+    guard()
+    const point = cursor()
+    setCursor(point.x + 20, point.y)
+    await until(() => view.state === 'paused', view)
+    assert.match(view.message, /5 секунд/)
+    const first = view.current
+    ui.readClipboard = () => 'Другой текст'
+    await sleep(800)
+    setCursor(point.x + 42, point.y)
+    await sleep(4550)
+    assert.equal(view.state, 'paused')
+    assert.equal(view.current, first)
+    await until(() => view.state === 'running', view)
+    console.log('PASS automatic pause and five seconds after the last movement')
+    await until(() => view.current.startsWith('3/'), view)
+    await sleep(160)
+    guard()
+    setCursor(point.x + 28, point.y)
+    await until(() => view.state === 'paused', view)
+    const readClient = () =>
+      form.webContents.executeJavaScript("document.querySelector('#client').value")
+    const prefix = await readClient()
+    assert.ok(prefix.length && prefix.length < 'Тест ШЕР'.length)
+    const monitor = BrowserWindow.getAllWindows().find((win) => win !== panel && win !== form)
+    await sleep(180)
+    const continuePoint = await position('resume', monitor)
+    assert.equal(await readClient(), prefix)
+    click(continuePoint, monitor.getNativeWindowHandle().readUInt32LE(), guard)
+    await sleep(650)
+    assert.equal(view.state, 'running', view.log.slice(0, 5).join(' | '))
+    console.log('PASS monitor resume within text input')
     await until(() => view.state === 'waitingForDocument', view)
     assert.equal(view.gate, 'copy')
     assert.match(form.getTitle(), /• Поиск выполнен$/)
@@ -256,7 +297,6 @@ async function run() {
     assert.equal(view.gate, 'exit')
     assert.match(form.getTitle(), /Сохранено/)
     console.log('PASS Ctrl+S and F8 cannot exit')
-    const monitor = BrowserWindow.getAllWindows().find((win) => win !== panel && win !== form)
     const button = await position('exit', monitor)
     click(button, monitor.getNativeWindowHandle().readUInt32LE(), guard)
     await sleep(450)

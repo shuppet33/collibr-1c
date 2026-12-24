@@ -1,7 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describe } from '../../shared/scenario.js'
 
-export function createExecutor(report) {
+export function createExecutor(report, mouse) {
+  let automatic = false
+  let interruptions = 0
   let state = 'running'
   let reason = ''
   let last = ''
@@ -16,11 +18,24 @@ export function createExecutor(report) {
   function stopCheck() {
     if (cancelled) throw new Error('Выполнение отменено')
   }
+  function checkMouse() {
+    if (state !== 'running' && !automatic) return
+    const action = mouse?.poll()
+    if (action === 'manual') {
+      pause('Проверьте окно и поле ввода. Продолжите вручную.')
+    } else if (action === 'moving') {
+      automatic = true
+      interruptions++
+      update('paused', 'Мышь перемещена. Продолжение через 5 секунд покоя или по кнопке «Продолжить».')
+    } else if (action === 'resume' && automatic) resume(false)
+  }
   async function checkpoint() {
     stopCheck()
+    checkMouse()
     while (state !== 'running') {
       await sleep(20)
       stopCheck()
+      checkMouse()
     }
   }
   async function wait(ms) {
@@ -34,11 +49,16 @@ export function createExecutor(report) {
     await checkpoint()
   }
   function pause(message = 'Пауза') {
-    if (state === 'running' && !cancelled) update('paused', message)
+    if (cancelled || (state !== 'running' && !automatic)) return
+    automatic = false
+    interruptions++
+    update('paused', message)
   }
   function resume(confirmed) {
     if (cancelled || state === 'running') return
     if (gate && !confirmed) throw new Error(reason)
+    automatic = false
+    mouse?.reset()
     gate = ''
     update('running', 'Продолжение')
   }
@@ -57,7 +77,13 @@ export function createExecutor(report) {
         await checkpoint()
       } else if (step.type === 'wait') await wait(step.value)
       else if (step.type !== 'leaveBlank')
-        await driver.perform(step, { wait, pause, checkpoint, ensureRunning })
+        await driver.perform(step, {
+          wait,
+          pause,
+          checkpoint,
+          ensureRunning,
+          interruptions: () => interruptions,
+        })
       last = current
       await wait(delay)
     }

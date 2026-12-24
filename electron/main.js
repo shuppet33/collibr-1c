@@ -15,7 +15,15 @@ async function start() {
     height: 700,
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   })
-  const ui = createUi(panel, await createMonitor(() => session.dispatch('confirmExit')))
+  const ui = createUi(
+    panel,
+    await createMonitor(
+      () => session.dispatch('confirmExit'),
+      () => {
+        if (session.view.state === 'paused') return session.dispatch('resume')
+      },
+    ),
+  )
   const session = createSession(store, ui)
   const commands = [
     'snapshot',

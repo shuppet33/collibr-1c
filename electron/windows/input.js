@@ -3,7 +3,6 @@ import { cursor, keyState, mapVirtualKey, sendInput, setCursor, windowAt } from 
 const inputSize = 40 // sizeof(INPUT) on Win64, union at byte 8
 const keyCodes = {
   'Ctrl+A': [17, 65],
-  'Ctrl+V': [17, 86],
   'Ctrl+S': [17, 83],
   Enter: [13],
   Tab: [9],
@@ -60,6 +59,9 @@ export function pointAt(position, id, guard) {
 }
 export function click(position, id, guard, right = false) {
   pointAt(position, id, guard)
+  clickHere(position, id, guard, right)
+}
+export function clickHere(position, id, guard, right = false) {
   let flags = [2, 4]
   if (right) flags = [8, 16]
   guard()

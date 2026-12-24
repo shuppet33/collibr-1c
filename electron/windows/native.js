@@ -11,7 +11,14 @@ export const keyState = user.func('int16 GetAsyncKeyState(int)')
 export const mapVirtualKey = user.func('uint32 MapVirtualKeyW(uint32, uint32)')
 export const setCursor = user.func('int SetCursorPos(int,int)')
 export const sendInput = user.func('uint32 SendInput(uint32, void *, int)')
-export const clipboardVersion = user.func('uint32 GetClipboardSequenceNumber()')
+const guiThreadInfo = user.func('int GetGUIThreadInfo(uint32, void *)')
+export function focusedControl() {
+  // GUITHREADINFO on Win64: cbSize, flags, hwndActive, hwndFocus.
+  const info = Buffer.alloc(72)
+  info.writeUInt32LE(info.length)
+  if (!guiThreadInfo(0, info)) return
+  return info.readBigUInt64LE(16)
+}
 const getCursor = user.func('int GetCursorPos(void *)')
 const hit = user.func('uintptr_t WindowFromPoint(int64)')
 const ancestor = user.func('uintptr_t GetAncestor(uintptr_t, uint32)')

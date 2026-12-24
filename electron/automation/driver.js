@@ -1,6 +1,14 @@
-import { activate, belongsToTarget, cursor, inspectWindow, foreground } from '../windows/native.js'
+import { createMouseWatch } from './mouse-watch.js'
+import {
+  activate,
+  belongsToTarget,
+  cursor,
+  focusedControl,
+  inspectWindow,
+  foreground,
+} from '../windows/native.js'
 import { checkSize, checkWindow, screenPoint } from '../windows/geometry.js'
-import { click, pointAt, press } from '../windows/input.js'
+import { clickHere, isDown, pointAt, press } from '../windows/input.js'
 import { paste } from '../windows/paste.js'
 import { statusListWindow } from '../windows/status-list.js'
 import { describe } from '../../shared/scenario.js'
@@ -73,6 +81,29 @@ export function createDriver(target, settings, statusPoint, blankLastRow = false
     }
     return actual
   }
+  const mouse = createMouseWatch({
+    cursor,
+    pressed: () => [1, 2, 4].some(isDown),
+    modifiers: () => [16, 17, 18, 91, 92].some(isDown),
+    capture() {
+      const active = foreground()
+      const actual = context()
+      const focus = focusedControl()
+      if (!actual || !focus || active !== foreground()) return
+      return [
+        active,
+        focus,
+        actual.id,
+        actual.title,
+        actual.x,
+        actual.y,
+        actual.width,
+        actual.height,
+        actual.dpi,
+        actual.monitorDpi,
+      ].join('|')
+    },
+  })
   function confirm(gate) {
     const actual = inspectWindow()
     if (!belongsToTarget(target, actual)) throw new Error('Сначала активируйте выбранное окно')
@@ -114,7 +145,7 @@ export function createDriver(target, settings, statusPoint, blankLastRow = false
       await checkpoint()
     }
   }
-  async function perform(step, { ensureRunning, wait }) {
+  async function perform(step, { ensureRunning, wait, interruptions = () => 0 }) {
     function guard() {
       ensureRunning()
       const window = context()
@@ -163,20 +194,28 @@ export function createDriver(target, settings, statusPoint, blankLastRow = false
       if (now.id !== window.id || now.x !== window.x || now.y !== window.y)
         throw new Error('Во время клика окно переместилось')
     }
-    if (step.type === 'moveMouse') return pointAt(position, window.id, stable)
-    // Give the operator a chance to stop after seeing where the cursor landed.
-    pointAt(position, window.id, stable)
-    await wait(500)
-    const current = cursor()
-    if (current.x !== position.x || current.y !== position.y) {
-      throw new Error('Курсор перемещён вручную. Клик отменён.')
+    function aim() {
+      pointAt(position, window.id, stable)
+      mouse.aim(position)
     }
-    click(position, window.id, stable, step.type === 'rightClick')
+    aim()
+    if (step.type === 'moveMouse') return
+    // Only re-aim before the first click. Never replay a submitted input.
+    while (true) {
+      const before = interruptions()
+      await wait(500)
+      if (before === interruptions()) break
+      aim()
+    }
+    const beforeClick = interruptions()
+    clickHere(position, window.id, stable, step.type === 'rightClick')
     if (step.point === 'sold') location = statusPoint
     if (step.type === 'doubleClick') {
       await wait(80)
-      click(position, window.id, stable)
+      if (beforeClick !== interruptions())
+        throw new Error('Двойной клик прерван. Проверьте результат вручную.')
+      clickHere(position, window.id, stable)
     }
   }
-  return { confirm, confirmExit, ready, perform }
+  return { confirm, confirmExit, ready, perform, mouse }
 }
