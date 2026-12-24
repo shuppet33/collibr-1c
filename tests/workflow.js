@@ -68,7 +68,7 @@ async function run() {
       return screen.dipToScreenPoint({ x: origin.x + Math.round(x), y: origin.y + Math.round(y) })
     }
     await command('createProfile', 'Test')
-    assert.equal(view.data.settings.delay, 1200)
+    assert.equal(view.data.settings.delay, 800)
     await command('settings', { ...view.data.settings, delay: 500, speed: 55 })
     console.log('Test', target.width, target.height, target.dpi, 'conflicts', view.conflicts)
     function resume() {

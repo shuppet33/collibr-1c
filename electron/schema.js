@@ -79,7 +79,7 @@ const accelerator = z
 export const settings = z.object({
   active: z.string(),
   mode: z.enum(['test', 'dry', 'real']),
-  delay: z.int().min(500).max(10000),
+  delay: z.int().min(150).max(10000),
   timeout: z.int().min(500).max(60000),
   speed: z.int().min(0).max(100),
   confirmSave: z.boolean(),
@@ -121,7 +121,7 @@ export const defaults = {
   settings: {
     active: '',
     mode: 'test',
-    delay: 1200,
+    delay: 800,
     speed: 0,
     timeout: 5000,
     confirmSave: true,

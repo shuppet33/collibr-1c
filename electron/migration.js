@@ -27,8 +27,8 @@ function migrateCopy(data) {
 }
 
 export function migrate(key, data) {
-  if (key === 'settings' && Number.isInteger(data?.delay) && data.delay >= 80 && data.delay < 500) {
-    return { ...data, delay: 1200 }
+  if (key === 'settings' && Number.isInteger(data?.delay) && data.delay >= 80 && data.delay < 150) {
+    return { ...data, delay: 800 }
   }
 
   if (key !== 'scenarios' || !Array.isArray(data)) return data

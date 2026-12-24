@@ -50,3 +50,19 @@ test('Local files survive a restart and corrupt ones are preserved', async (t) =
   await assert.rejects(openStorage(folder), /products.json/)
   assert.equal(await readFile(file, 'utf8'), 'broken')
 })
+
+test('Valid short delays survive restart and legacy delays migrate to 800 ms', async (t) => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'collibr-delay-'))
+  t.after(() => rm(folder, { recursive: true, force: true }))
+  const store = await openStorage(folder)
+  assert.equal(store.data.settings.delay, 800)
+  for (const delay of [150, 200, 499, 1200]) {
+    await store.save('settings', { ...store.data.settings, delay })
+    assert.equal((await openStorage(folder)).data.settings.delay, delay)
+  }
+  for (const delay of [80, 149]) {
+    const packet = { version: 1, data: { ...store.data.settings, delay } }
+    await writeFile(path.join(folder, 'settings.json'), JSON.stringify(packet))
+    assert.equal((await openStorage(folder)).data.settings.delay, 800)
+  }
+})
